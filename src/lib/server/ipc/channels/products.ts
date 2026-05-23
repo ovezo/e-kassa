@@ -51,12 +51,34 @@ export async function handleProductChannel(
 ): Promise<unknown> {
   switch (channel) {
     case "products.list": {
-      const q = z.object({ categoryId: z.string().optional() }).safeParse(payload);
+      const q = z
+        .object({
+          categoryId: z.string().optional(),
+          includeRecipe: z.boolean().optional(),
+        })
+        .safeParse(payload);
       const categoryId = q.success ? q.data.categoryId : undefined;
+      const includeRecipe = q.success ? q.data.includeRecipe : false;
       return prisma.product.findMany({
         where: categoryId ? { categoryId } : undefined,
         orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
-        include: { category: true },
+        include: {
+          category: true,
+          _count: { select: { recipeLines: true } },
+          ...(includeRecipe
+            ? {
+                recipeLines: {
+                  select: {
+                    quantityPerUnit: true,
+                    stockItem: {
+                      select: { name: true, unit: true, lastUnitCostTmt: true },
+                    },
+                  },
+                  orderBy: { stockItem: { name: "asc" } },
+                },
+              }
+            : {}),
+        },
       });
     }
     case "products.create": {

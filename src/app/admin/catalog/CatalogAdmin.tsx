@@ -1,6 +1,19 @@
 "use client";
 
+import { AdminFormModal } from "@/components/admin/AdminFormModal";
+import { CatalogProductCard } from "@/components/admin/CatalogProductCard";
+import {
+  formatProductRecipeMeta,
+  type ProductRecipeLineSummary,
+} from "@/lib/catalog/recipe-summary";
+import type { StockUnit } from "@prisma/client";
 import { ProductImageFileInput } from "@/components/admin/ProductImageFileInput";
+import {
+  ProductRecipeEditor,
+  loadProductRecipe,
+  saveProductRecipe,
+  type RecipeLineDraft,
+} from "@/components/admin/ProductRecipeEditor";
 import { PageHeader } from "@/components/PageHeader";
 import {
   DndContext,
@@ -14,20 +27,19 @@ import {
 import {
   SortableContext,
   arrayMove,
+  rectSortingStrategy,
   useSortable,
-  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode, type SVGProps } from "react";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
+import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { readSession } from "@/lib/session";
 
 type Tab = "categories" | "products" | "tables";
 
-const sortableRow =
-  "flex min-h-[52px] touch-manipulation items-stretch gap-2 rounded-xl border border-stone-200 bg-white py-2 pl-2 pr-4 text-base shadow-sm active:bg-stone-50";
 const btn =
   "min-h-[44px] min-w-[44px] touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-800 hover:bg-stone-50 disabled:opacity-50";
 const btnPrimary =
@@ -86,6 +98,8 @@ type ProductRow = {
   sortOrder: number;
   imageUrl: string | null;
   category: { name: string };
+  _count?: { recipeLines: number };
+  recipeLines?: ProductRecipeLineSummary[];
 };
 
 type TableRow = {
@@ -115,34 +129,97 @@ function DragHandleIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-function SortableRow({
-  id,
-  children,
-}: {
-  id: string;
-  children: ReactNode;
-}) {
+function PencilIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      {...props}
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z" />
+    </svg>
+  );
+}
+
+function TrashIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden
+      {...props}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+      />
+    </svg>
+  );
+}
+
+const productIconBtn =
+  "inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50";
+
+function SortableGridItem({ id, children }: { id: string; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
   return (
-    <li
-      ref={setNodeRef}
-      style={style}
-      className={`${sortableRow} ${isDragging ? "z-20 border-amber-300 bg-amber-50 shadow-md" : ""}`}
-    >
-      <span
-        className="inline-flex shrink-0 cursor-grab touch-none items-center justify-center self-center rounded-lg text-stone-400 active:bg-stone-200 active:text-stone-600"
-        {...attributes}
-        {...listeners}
-        aria-label="Drag to reorder"
+    <li ref={setNodeRef} style={style} className={`flex h-full min-h-0 ${isDragging ? "z-20" : ""}`}>
+      <div
+        className={`relative flex h-full min-h-[120px] w-full flex-col rounded-2xl border border-stone-200 bg-white shadow-sm ${
+          isDragging ? "border-amber-300 bg-amber-50 shadow-md" : ""
+        }`}
       >
-        <DragHandleIcon />
-      </span>
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-3">{children}</div>
+        <button
+          type="button"
+          className="absolute left-2 top-2 z-10 inline-flex cursor-grab touch-none rounded-lg p-1 text-stone-400 hover:bg-stone-100 active:cursor-grabbing active:bg-stone-200 active:text-stone-600"
+          {...attributes}
+          {...listeners}
+          aria-label="Drag to reorder"
+        >
+          <DragHandleIcon className="h-5 w-5" />
+        </button>
+        {children}
+      </div>
     </li>
+  );
+}
+
+function GridCardActions({
+  busy,
+  onEdit,
+  onDelete,
+}: {
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 justify-center gap-2 border-t border-stone-100 px-3 py-2">
+      <button type="button" className={btn} disabled={busy} onClick={onEdit}>
+        Edit
+      </button>
+      <button
+        type="button"
+        className={`${btn} border-red-200 text-red-800`}
+        disabled={busy}
+        onClick={onDelete}
+      >
+        Delete
+      </button>
+    </div>
   );
 }
 
@@ -169,56 +246,116 @@ function InactiveBadge() {
   );
 }
 
-function EditActions({
+function ProductCardActions({
   busy,
-  onSave,
-  onCancel,
+  dragAttributes,
+  dragListeners,
+  onEdit,
+  onDelete,
 }: {
   busy: boolean;
-  onSave: () => void;
-  onCancel: () => void;
+  dragAttributes: ReturnType<typeof useSortable>["attributes"];
+  dragListeners: ReturnType<typeof useSortable>["listeners"];
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
-      <button type="button" className={btnPrimary} disabled={busy} onClick={onSave}>
-        Save
+    <div className="flex shrink-0 items-center justify-between border-t border-stone-100 px-2 py-1">
+      <button
+        type="button"
+        className="inline-flex cursor-grab touch-none p-1 text-stone-400 hover:text-stone-600 active:cursor-grabbing"
+        {...dragAttributes}
+        {...dragListeners}
+        aria-label="Drag to reorder"
+      >
+        <DragHandleIcon className="h-5 w-5" />
       </button>
-      <button type="button" className={btn} disabled={busy} onClick={onCancel}>
-        Cancel
-      </button>
+      <div className="flex items-center">
+        <button
+          type="button"
+          className={productIconBtn}
+          disabled={busy}
+          onClick={onEdit}
+          aria-label="Edit"
+        >
+          <PencilIcon className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          className={`${productIconBtn} text-red-600 hover:bg-red-50 hover:text-red-700`}
+          disabled={busy}
+          onClick={onDelete}
+          aria-label="Delete"
+        >
+          <TrashIcon className="h-5 w-5" />
+        </button>
+      </div>
     </div>
   );
 }
 
-function ProductBlock({
-  category,
+function SortableProductItem({
+  id,
+  children,
+  busy,
+  onEdit,
+  onDelete,
+}: {
+  id: string;
+  children: ReactNode;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+  return (
+    <li ref={setNodeRef} style={style} className={`flex h-full min-h-0 w-full min-w-0 ${isDragging ? "z-20" : ""}`}>
+      <div
+        className={`flex w-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm ${
+          isDragging ? "border-amber-300 bg-amber-50 shadow-md" : ""
+        }`}
+      >
+        {children}
+        <ProductCardActions
+          busy={busy}
+          dragAttributes={attributes}
+          dragListeners={listeners}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      </div>
+    </li>
+  );
+}
+
+const catalogCategoryTabBtn =
+  "shrink-0 touch-manipulation rounded-xl border px-4 py-2.5 text-base font-semibold transition active:scale-[0.99]";
+
+function CatalogProductGrid({
+  categoryId,
   productList,
   busy,
-  categories,
-  editingProductId,
-  editProduct,
   onStartEdit,
-  onEditChange,
-  onSaveEdit,
-  onCancelEdit,
   onReorder,
   onDelete,
-  onImageError,
 }: {
-  category: CategoryRow;
+  categoryId: string;
   productList: ProductRow[];
   busy: boolean;
-  categories: CategoryRow[];
-  editingProductId: string | null;
-  editProduct: ProductEditForm | null;
   onStartEdit: (p: ProductRow) => void;
-  onEditChange: (patch: Partial<ProductEditForm>) => void;
-  onSaveEdit: () => void;
-  onCancelEdit: () => void;
-  onReorder: (categoryId: string, orderedIds: string[]) => Promise<void>;
+  onReorder: (categoryId: string, orderedIds: string[]) => void;
   onDelete: (id: string) => void;
-  onImageError: (message: string) => void;
 }) {
+  const t = useTranslations();
+
+  function stockUnitLabel(unit: StockUnit): string {
+    return t(`admin.stock.unit.${unit}`);
+  }
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, {
@@ -226,7 +363,7 @@ function ProductBlock({
     }),
   );
 
-  async function handleDragEnd(e: DragEndEvent) {
+  function handleDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
     const oldIndex = productList.findIndex((p) => p.id === active.id);
@@ -237,171 +374,46 @@ function ProductBlock({
       oldIndex,
       newIndex,
     );
-    await onReorder(category.id, orderedIds);
+    onReorder(categoryId, orderedIds);
   }
 
   return (
-    <section className="space-y-2">
-      <h3 className="text-base font-semibold text-stone-800">{category.name}</h3>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(ev) => void handleDragEnd(ev)}>
-        <SortableContext items={productList.map((p) => p.id)} strategy={verticalListSortingStrategy}>
-          <ul className="space-y-2">
-            {productList.map((p) => {
-              const isEditing = editingProductId === p.id && editProduct != null;
-              return (
-                <SortableRow key={p.id} id={p.id}>
-                  {isEditing ? (
-                    <div className="flex w-full min-w-0 flex-col gap-3 py-1 sm:flex-row sm:flex-wrap sm:items-end">
-                      <div className="min-w-[140px] flex-1">
-                        <label className="text-sm font-medium text-stone-600">Name</label>
-                        <input
-                          className={input}
-                          value={editProduct.name}
-                          onChange={(e) => onEditChange({ name: e.target.value })}
-                        />
-                      </div>
-                      <div className="w-full sm:w-28">
-                        <label className="text-sm font-medium text-stone-600">Price (TMT)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min={0}
-                          className={input}
-                          value={editProduct.priceTmt || ""}
-                          onChange={(e) =>
-                            onEditChange({ priceTmt: Number(e.target.value) || 0 })
-                          }
-                        />
-                      </div>
-                      <div className="min-w-[140px] flex-1">
-                        <label className="text-sm font-medium text-stone-600">Category</label>
-                        <select
-                          className={input}
-                          value={editProduct.categoryId}
-                          onChange={(e) => onEditChange({ categoryId: e.target.value })}
-                        >
-                          {categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <label className="flex min-h-[48px] cursor-pointer items-center gap-2 self-end text-sm text-stone-700">
-                        <input
-                          type="checkbox"
-                          className="h-5 w-5 rounded border-stone-300"
-                          checked={editProduct.active}
-                          onChange={(e) => onEditChange({ active: e.target.checked })}
-                        />
-                        Active in POS
-                      </label>
-                      <div className="w-full basis-full">
-                        <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
-                        <div className="mt-1 flex flex-wrap items-center gap-3">
-                          {editProduct.imageUrl &&
-                          !editProduct.clearImage &&
-                          !editProduct.pendingImageBase64 ? (
-                            <img
-                              src={productImageDisplayUrl(editProduct.imageUrl) ?? ""}
-                              alt=""
-                              className="h-16 w-16 rounded-lg border border-stone-200 object-cover"
-                            />
-                          ) : null}
-                          {editProduct.pendingImageBase64 && editProduct.pendingImageMime ? (
-                            <span className="text-sm text-amber-900">New image selected — save to apply.</span>
-                          ) : null}
-                          {editProduct.clearImage ? (
-                            <span className="text-sm text-stone-500">Photo will be removed when you save.</span>
-                          ) : null}
-                          <ProductImageFileInput
-                            disabled={busy}
-                            selectedFileName={editProduct.pendingFileName}
-                            onSelect={(f) => {
-                              void readImageFileForUpload(f).then((r) => {
-                                if (!r.ok) {
-                                  onImageError(r.error);
-                                  return;
-                                }
-                                onEditChange({
-                                  pendingImageBase64: r.imageBase64,
-                                  pendingImageMime: r.imageMimeType,
-                                  pendingFileName: f.name,
-                                  clearImage: false,
-                                });
-                              });
-                            }}
-                          />
-                          {(editProduct.imageUrl || editProduct.pendingImageBase64) &&
-                          !editProduct.clearImage ? (
-                            <button
-                              type="button"
-                              className={btn}
-                              disabled={busy}
-                              onClick={() =>
-                                onEditChange({
-                                  clearImage: true,
-                                  pendingImageBase64: null,
-                                  pendingImageMime: null,
-                                  pendingFileName: null,
-                                })
-                              }
-                            >
-                              Remove photo
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                      <EditActions busy={busy} onSave={onSaveEdit} onCancel={onCancelEdit} />
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        {p.imageUrl ? (
-                          <img
-                            src={productImageDisplayUrl(p.imageUrl) ?? ""}
-                            alt=""
-                            className="hidden h-14 w-14 shrink-0 rounded-lg border border-stone-200 object-cover sm:block"
-                            onError={(e) => {
-                              e.currentTarget.style.display = "none";
-                            }}
-                          />
-                        ) : null}
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="font-medium text-stone-900">
-                            {p.name}
-                            {!p.active ? <InactiveBadge /> : null}
-                          </span>
-                          <span className="text-sm text-stone-500">{formatTmt(p.priceTmt)}</span>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className={btn}
-                          disabled={busy}
-                          onClick={() => onStartEdit(p)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className={`${btn} border-red-200 text-red-800`}
-                          disabled={busy}
-                          onClick={() => onDelete(p.id)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </SortableRow>
-              );
-            })}
-          </ul>
-        </SortableContext>
-      </DndContext>
-    </section>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <SortableContext items={productList.map((p) => p.id)} strategy={rectSortingStrategy}>
+        <ul className="grid grid-cols-5 gap-3">
+          {productList.map((p) => (
+            <SortableProductItem
+              key={p.id}
+              id={p.id}
+              busy={busy}
+              onEdit={() => onStartEdit(p)}
+              onDelete={() => onDelete(p.id)}
+            >
+              <CatalogProductCard
+                embedded
+                name={
+                  <>
+                    {p.name}
+                    {!p.active ? <InactiveBadge /> : null}
+                  </>
+                }
+                priceTmt={p.priceTmt}
+                imageUrl={p.imageUrl}
+                meta={
+                  <span className="text-xs leading-snug text-stone-400">
+                    {formatProductRecipeMeta(
+                      p.recipeLines,
+                      stockUnitLabel,
+                      t("admin.catalog.recipeNoBadge"),
+                    )}
+                  </span>
+                }
+              />
+            </SortableProductItem>
+          ))}
+        </ul>
+      </SortableContext>
+    </DndContext>
   );
 }
 
@@ -431,13 +443,72 @@ export function CatalogAdmin() {
 
   const [editCategory, setEditCategory] = useState<CategoryEditForm | null>(null);
   const [editProduct, setEditProduct] = useState<ProductEditForm | null>(null);
+  const [editRecipeLines, setEditRecipeLines] = useState<RecipeLineDraft[]>([]);
+  const [createRecipeLines, setCreateRecipeLines] = useState<RecipeLineDraft[]>([]);
   const [editTable, setEditTable] = useState<TableEditForm | null>(null);
+
+  const [categoryModal, setCategoryModal] = useState<"create" | "edit" | null>(null);
+  const [productModal, setProductModal] = useState<"create" | "edit" | null>(null);
+  const [tableModal, setTableModal] = useState<"create" | "edit" | null>(null);
+  const [activeProductCategoryId, setActiveProductCategoryId] = useState<string | null>(null);
 
   function clearEdits() {
     setEditCategory(null);
     setEditProduct(null);
+    setEditRecipeLines([]);
     setEditTable(null);
     setCreateProductImage(null);
+    setCategoryModal(null);
+    setProductModal(null);
+    setTableModal(null);
+  }
+
+  function openCategoryCreate() {
+    setCatForm({ name: "" });
+    setCategoryModal("create");
+  }
+
+  function openCategoryEdit(c: CategoryRow) {
+    setEditCategory({ id: c.id, name: c.name, active: c.active });
+    setCategoryModal("edit");
+  }
+
+  function openProductCreate() {
+    setProdForm({
+      name: "",
+      priceTmt: 0,
+      categoryId: activeProductCategoryId ?? categories[0]?.id ?? "",
+    });
+    setCreateProductImage(null);
+    setCreateRecipeLines([]);
+    setProductModal("create");
+  }
+
+  function openProductEdit(p: ProductRow) {
+    setEditProduct({
+      id: p.id,
+      name: p.name,
+      priceTmt: p.priceTmt,
+      categoryId: p.categoryId,
+      active: p.active,
+      imageUrl: p.imageUrl ?? null,
+      pendingImageBase64: null,
+      pendingImageMime: null,
+      pendingFileName: null,
+      clearImage: false,
+    });
+    void loadProductRecipe(p.id).then(setEditRecipeLines);
+    setProductModal("edit");
+  }
+
+  function openTableCreate() {
+    setTableForm({ label: "" });
+    setTableModal("create");
+  }
+
+  function openTableEdit(t: TableRow) {
+    setEditTable({ id: t.id, label: t.label, active: t.active });
+    setTableModal("edit");
   }
 
   const sensors = useSensors(
@@ -460,13 +531,36 @@ export function CatalogAdmin() {
     return m;
   }, [products]);
 
+  const categoriesSorted = useMemo(
+    () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    [categories],
+  );
+
+  const categoriesWithProducts = useMemo(
+    () => categoriesSorted.filter((c) => (productsByCategory.get(c.id)?.length ?? 0) > 0),
+    [categoriesSorted, productsByCategory],
+  );
+
+  useEffect(() => {
+    if (tab !== "products") return;
+    if (categoriesWithProducts.length === 0) {
+      setActiveProductCategoryId(null);
+      return;
+    }
+    setActiveProductCategoryId((prev) =>
+      prev && categoriesWithProducts.some((c) => c.id === prev)
+        ? prev
+        : categoriesWithProducts[0].id,
+    );
+  }, [tab, categoriesWithProducts]);
+
   const loadCategories = useCallback(async () => {
     const list = await unikassaInvoke<CategoryRow[]>("categories.list");
     setCategories(list);
   }, []);
 
   const loadProducts = useCallback(async () => {
-    const list = await unikassaInvoke<ProductRow[]>("products.list", {});
+    const list = await unikassaInvoke<ProductRow[]>("products.list", { includeRecipe: true });
     setProducts(list);
   }, []);
 
@@ -516,6 +610,17 @@ export function CatalogAdmin() {
       actorUserId: actorId,
     });
     if (!res.ok) throw new Error(res.error ?? "Reorder failed");
+  }
+
+  function applyProductOrder(categoryId: string, orderedIds: string[]) {
+    const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.categoryId !== categoryId) return p;
+        const sortOrder = orderMap.get(p.id);
+        return sortOrder !== undefined ? { ...p, sortOrder } : p;
+      }),
+    );
   }
 
   async function onCategoriesDragEnd(e: DragEndEvent) {
@@ -569,6 +674,7 @@ export function CatalogAdmin() {
       if (!res.ok) setError(res.error ?? "Failed");
       else {
         setCatForm({ name: "" });
+        setCategoryModal(null);
         await loadCategories();
       }
     } catch (err) {
@@ -615,6 +721,7 @@ export function CatalogAdmin() {
       if (!res.ok) setError(res.error ?? "Failed");
       else {
         setEditCategory(null);
+        setCategoryModal(null);
         await loadCategories();
       }
     } catch (err) {
@@ -628,7 +735,11 @@ export function CatalogAdmin() {
     ev.preventDefault();
     setBusy(true);
     try {
-      const res = await unikassaInvoke<{ ok: boolean; error?: string }>("products.create", {
+      const res = await unikassaInvoke<{
+        ok: boolean;
+        product?: { id: string };
+        error?: string;
+      }>("products.create", {
         name: prodForm.name,
         priceTmt: prodForm.priceTmt,
         categoryId: prodForm.categoryId,
@@ -637,8 +748,14 @@ export function CatalogAdmin() {
       });
       if (!res.ok) setError(res.error ?? "Failed");
       else {
+        if (res.product?.id && createRecipeLines.length > 0) {
+          const recipeRes = await saveProductRecipe(res.product.id, createRecipeLines, actorId);
+          if (!recipeRes.ok) setError(recipeRes.error ?? "Product saved but recipe failed");
+        }
         setProdForm({ name: "", priceTmt: 0, categoryId: "" });
         setCreateProductImage(null);
+        setCreateRecipeLines([]);
+        setProductModal(null);
         await loadProducts();
       }
     } catch (err) {
@@ -697,7 +814,14 @@ export function CatalogAdmin() {
       });
       if (!res.ok) setError(res.error ?? "Failed");
       else {
-        setEditProduct(null);
+        const recipeRes = await saveProductRecipe(editProduct.id, editRecipeLines, actorId);
+        if (!recipeRes.ok) {
+          setError(recipeRes.error ?? "Product saved but recipe failed");
+        } else {
+          setEditProduct(null);
+          setEditRecipeLines([]);
+          setProductModal(null);
+        }
         await loadProducts();
       }
     } catch (err) {
@@ -718,6 +842,7 @@ export function CatalogAdmin() {
       if (!res.ok) setError(res.error ?? "Failed");
       else {
         setTableForm({ label: "" });
+        setTableModal(null);
         await loadTables();
       }
     } catch (err) {
@@ -764,6 +889,7 @@ export function CatalogAdmin() {
       if (!res.ok) setError(res.error ?? "Failed");
       else {
         setEditTable(null);
+        setTableModal(null);
         await loadTables();
       }
     } catch (err) {
@@ -809,92 +935,34 @@ export function CatalogAdmin() {
       </div>
 
       {tab === "categories" ? (
-        <div className="space-y-6">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={addCategory}>
-            <div className="min-w-[200px] flex-1">
-              <label className="text-sm font-medium text-stone-600">Name</label>
-              <input
-                className={input}
-                value={catForm.name}
-                onChange={(e) => setCatForm((c) => ({ ...c, name: e.target.value }))}
-                required
-              />
-            </div>
-            <button type="submit" className={btnPrimary} disabled={busy}>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-stone-500">Drag cards to change order. New categories are added at the end.</p>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={openCategoryCreate}>
               Add category
             </button>
-          </form>
-          <p className="text-sm text-stone-500">New categories are added at the end. Drag to change order.</p>
+          </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onCategoriesDragEnd(e)}>
-            <SortableContext items={categories.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-              <ul className="space-y-2">
-                {categories.map((c) => {
-                  const isEditing = editCategory?.id === c.id;
-                  return (
-                  <SortableRow key={c.id} id={c.id}>
-                    {isEditing && editCategory ? (
-                      <div className="flex w-full min-w-0 flex-col gap-3 py-1 sm:flex-row sm:flex-wrap sm:items-end">
-                        <div className="min-w-[200px] flex-1">
-                          <label className="text-sm font-medium text-stone-600">Name</label>
-                          <input
-                            className={input}
-                            value={editCategory.name}
-                            onChange={(e) =>
-                              setEditCategory((x) => (x ? { ...x, name: e.target.value } : x))
-                            }
-                          />
-                        </div>
-                        <label className="flex min-h-[48px] cursor-pointer items-center gap-2 self-end text-sm text-stone-700">
-                          <input
-                            type="checkbox"
-                            className="h-5 w-5 rounded border-stone-300"
-                            checked={editCategory.active}
-                            onChange={(e) =>
-                              setEditCategory((x) => (x ? { ...x, active: e.target.checked } : x))
-                            }
-                          />
-                          Active in POS
-                        </label>
-                        <EditActions
-                          busy={busy}
-                          onSave={() => void saveCategoryEdit()}
-                          onCancel={() => setEditCategory(null)}
-                        />
+            <SortableContext items={categories.map((c) => c.id)} strategy={rectSortingStrategy}>
+              <ul className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {categories.map((c) => (
+                  <SortableGridItem key={c.id} id={c.id}>
+                    <div className="flex min-h-[120px] flex-1 flex-col pt-8">
+                      <div className="flex flex-1 flex-col items-center justify-center gap-1 px-3 pb-2 text-center">
+                        <span className="text-lg font-semibold text-stone-900">
+                          {c.name}
+                          {!c.active ? <InactiveBadge /> : null}
+                        </span>
+                        <span className="text-sm text-stone-500">{c._count.products} products</span>
                       </div>
-                    ) : (
-                      <>
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="font-medium text-stone-900">
-                            {c.name}
-                            {!c.active ? <InactiveBadge /> : null}
-                          </span>
-                          <span className="text-sm text-stone-500">{c._count.products} products</span>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                          <button
-                            type="button"
-                            className={btn}
-                            disabled={busy}
-                            onClick={() =>
-                              setEditCategory({ id: c.id, name: c.name, active: c.active })
-                            }
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className={`${btn} border-red-200 text-red-800`}
-                            disabled={busy}
-                            onClick={() => void deleteCategory(c.id)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </SortableRow>
-                );
-                })}
+                      <GridCardActions
+                        busy={busy}
+                        onEdit={() => openCategoryEdit(c)}
+                        onDelete={() => void deleteCategory(c.id)}
+                      />
+                    </div>
+                  </SortableGridItem>
+                ))}
               </ul>
             </SortableContext>
           </DndContext>
@@ -902,15 +970,286 @@ export function CatalogAdmin() {
       ) : null}
 
       {tab === "products" ? (
-        <div className="space-y-8">
-          <form className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" onSubmit={addProduct}>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 pb-3">
+            {categoriesWithProducts.length > 0 ? (
+              <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain">
+                <div className="flex w-max gap-1.5 pr-1">
+                  {categoriesWithProducts.map((cat) => {
+                    const active = cat.id === activeProductCategoryId;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className={
+                          active
+                            ? `${catalogCategoryTabBtn} border-stone-900 bg-stone-900 text-white shadow-sm`
+                            : `${catalogCategoryTabBtn} border-stone-200 bg-white text-stone-800 hover:border-amber-300 hover:bg-amber-50/60`
+                        }
+                        onClick={() => setActiveProductCategoryId(cat.id)}
+                      >
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <p className="flex-1 text-base text-stone-500">No products yet — use Add product.</p>
+            )}
+            <button
+              type="button"
+              className={`${btnPrimary} shrink-0`}
+              disabled={busy}
+              onClick={openProductCreate}
+            >
+              Add product
+            </button>
+          </div>
+          {activeProductCategoryId ? (
+            <CatalogProductGrid
+              categoryId={activeProductCategoryId}
+              productList={productsByCategory.get(activeProductCategoryId) ?? []}
+              busy={busy}
+              onStartEdit={openProductEdit}
+              onReorder={(categoryId, orderedIds) => {
+                applyProductOrder(categoryId, orderedIds);
+                setBusy(true);
+                void persistProductOrder(categoryId, orderedIds)
+                  .catch((err) => {
+                    setError(err instanceof Error ? err.message : "Reorder failed");
+                    void loadProducts();
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              onDelete={(id) => void deleteProduct(id)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {tab === "tables" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-stone-500">Drag cards to change order. New tables are added at the end.</p>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={openTableCreate}>
+              Add table
+            </button>
+          </div>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onTablesDragEnd(e)}>
+            <SortableContext items={tables.map((t) => t.id)} strategy={rectSortingStrategy}>
+              <ul className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {tables.map((tbl) => (
+                  <SortableGridItem key={tbl.id} id={tbl.id}>
+                    <div className="flex min-h-[120px] flex-1 flex-col pt-8">
+                      <div className="flex flex-1 flex-col items-center justify-center gap-1 px-3 pb-2 text-center">
+                        <span className="text-lg font-semibold text-stone-900">
+                          {tbl.label}
+                          {!tbl.active ? <InactiveBadge /> : null}
+                        </span>
+                        <span className="text-sm text-stone-500">open orders: {tbl._count.orders}</span>
+                      </div>
+                      <GridCardActions
+                        busy={busy}
+                        onEdit={() => openTableEdit(tbl)}
+                        onDelete={() => void deleteTable(tbl.id)}
+                      />
+                    </div>
+                  </SortableGridItem>
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
+        </div>
+      ) : null}
+
+      <AdminFormModal
+        open={categoryModal === "create"}
+        title="Add category"
+        busy={busy}
+        submitLabel="Add category"
+        onClose={() => setCategoryModal(null)}
+        onSubmit={(e) => void addCategory(e)}
+      >
+        <div>
+          <label className="text-sm font-medium text-stone-600">Name</label>
+          <input
+            className={input}
+            value={catForm.name}
+            onChange={(e) => setCatForm((c) => ({ ...c, name: e.target.value }))}
+            required
+            autoFocus
+          />
+        </div>
+      </AdminFormModal>
+
+      <AdminFormModal
+        open={categoryModal === "edit" && editCategory != null}
+        title="Edit category"
+        busy={busy}
+        submitLabel="Save"
+        onClose={() => {
+          setCategoryModal(null);
+          setEditCategory(null);
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveCategoryEdit();
+        }}
+      >
+        {editCategory ? (
+          <>
             <div>
               <label className="text-sm font-medium text-stone-600">Name</label>
               <input
                 className={input}
-                value={prodForm.name}
-                onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))}
+                value={editCategory.name}
+                onChange={(e) =>
+                  setEditCategory((x) => (x ? { ...x, name: e.target.value } : x))
+                }
                 required
+                autoFocus
+              />
+            </div>
+            <label className="flex min-h-[48px] cursor-pointer items-center gap-2 text-sm text-stone-700">
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-stone-300"
+                checked={editCategory.active}
+                onChange={(e) =>
+                  setEditCategory((x) => (x ? { ...x, active: e.target.checked } : x))
+                }
+              />
+              Active in POS
+            </label>
+          </>
+        ) : null}
+      </AdminFormModal>
+
+      <AdminFormModal
+        open={productModal === "create"}
+        title="Add product"
+        wide
+        busy={busy}
+        submitLabel="Add product"
+        onClose={() => {
+          setProductModal(null);
+          setCreateProductImage(null);
+          setCreateRecipeLines([]);
+        }}
+        onSubmit={(e) => void addProduct(e)}
+      >
+        <div>
+          <label className="text-sm font-medium text-stone-600">Name</label>
+          <input
+            className={input}
+            value={prodForm.name}
+            onChange={(e) => setProdForm((p) => ({ ...p, name: e.target.value }))}
+            required
+            autoFocus
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium text-stone-600">Price (TMT)</label>
+          <input
+            type="number"
+            step="0.01"
+            min={0}
+            className={input}
+            value={prodForm.priceTmt || ""}
+            onChange={(e) =>
+              setProdForm((p) => ({
+                ...p,
+                priceTmt: Number(e.target.value) || 0,
+              }))
+            }
+            required
+          />
+        </div>
+        <div>
+          <label className="text-sm font-medium text-stone-600">Category</label>
+          <select
+            className={input}
+            value={prodForm.categoryId}
+            onChange={(e) => setProdForm((p) => ({ ...p, categoryId: e.target.value }))}
+            required
+          >
+            <option value="">Select…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
+          {createProductImage ? (
+            <p className="mt-1 text-sm text-amber-900">Image selected — will upload when you save.</p>
+          ) : null}
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <ProductImageFileInput
+              disabled={busy}
+              selectedFileName={createProductImage?.fileName ?? null}
+              onSelect={(f) => {
+                void readImageFileForUpload(f).then((r) => {
+                  if (!r.ok) {
+                    setError(r.error);
+                    return;
+                  }
+                  setCreateProductImage({
+                    imageBase64: r.imageBase64,
+                    imageMimeType: r.imageMimeType,
+                    fileName: f.name,
+                  });
+                });
+              }}
+            />
+            {createProductImage ? (
+              <button
+                type="button"
+                className={btn}
+                disabled={busy}
+                onClick={() => setCreateProductImage(null)}
+              >
+                Clear photo
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <ProductRecipeEditor
+          disabled={busy}
+          lines={createRecipeLines}
+          onChange={setCreateRecipeLines}
+        />
+      </AdminFormModal>
+
+      <AdminFormModal
+        open={productModal === "edit" && editProduct != null}
+        title="Edit product"
+        wide
+        busy={busy}
+        submitLabel="Save"
+        onClose={() => {
+          setProductModal(null);
+          setEditProduct(null);
+          setEditRecipeLines([]);
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveProductEdit();
+        }}
+      >
+        {editProduct ? (
+          <>
+            <div>
+              <label className="text-sm font-medium text-stone-600">Name</label>
+              <input
+                className={input}
+                value={editProduct.name}
+                onChange={(e) => setEditProduct((x) => (x ? { ...x, name: e.target.value } : x))}
+                required
+                autoFocus
               />
             </div>
             <div>
@@ -920,12 +1259,11 @@ export function CatalogAdmin() {
                 step="0.01"
                 min={0}
                 className={input}
-                value={prodForm.priceTmt || ""}
+                value={editProduct.priceTmt || ""}
                 onChange={(e) =>
-                  setProdForm((p) => ({
-                    ...p,
-                    priceTmt: Number(e.target.value) || 0,
-                  }))
+                  setEditProduct((x) =>
+                    x ? { ...x, priceTmt: Number(e.target.value) || 0 } : x,
+                  )
                 }
                 required
               />
@@ -934,11 +1272,11 @@ export function CatalogAdmin() {
               <label className="text-sm font-medium text-stone-600">Category</label>
               <select
                 className={input}
-                value={prodForm.categoryId}
-                onChange={(e) => setProdForm((p) => ({ ...p, categoryId: e.target.value }))}
-                required
+                value={editProduct.categoryId}
+                onChange={(e) =>
+                  setEditProduct((x) => (x ? { ...x, categoryId: e.target.value } : x))
+                }
               >
-                <option value="">Select…</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -946,204 +1284,152 @@ export function CatalogAdmin() {
                 ))}
               </select>
             </div>
-            <div className="flex items-end">
-              <button type="submit" className={btnPrimary} disabled={busy}>
-                Add product
-              </button>
-            </div>
-            <div className="sm:col-span-2 lg:col-span-4">
-              <label className="text-sm font-medium text-stone-600">
-                Photo (optional) 
-                {
-                  createProductImage 
-                  ? (
-                    <span className="ml-2 text-sm text-amber-900">Image selected — will upload when you add the product.</span>
-                  )
-                  : null
+            <label className="flex min-h-[48px] cursor-pointer items-center gap-2 text-sm text-stone-700">
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-stone-300"
+                checked={editProduct.active}
+                onChange={(e) =>
+                  setEditProduct((x) => (x ? { ...x, active: e.target.checked } : x))
                 }
-              </label>
+              />
+              Active in POS
+            </label>
+            <div>
+              <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
               <div className="mt-1 flex flex-wrap items-center gap-3">
+                {editProduct.imageUrl &&
+                !editProduct.clearImage &&
+                !editProduct.pendingImageBase64 ? (
+                  <img
+                    src={productImageDisplayUrl(editProduct.imageUrl) ?? ""}
+                    alt=""
+                    className="h-16 w-16 rounded-lg border border-stone-200 object-cover"
+                  />
+                ) : null}
+                {editProduct.pendingImageBase64 && editProduct.pendingImageMime ? (
+                  <span className="text-sm text-amber-900">New image selected — save to apply.</span>
+                ) : null}
+                {editProduct.clearImage ? (
+                  <span className="text-sm text-stone-500">Photo will be removed when you save.</span>
+                ) : null}
                 <ProductImageFileInput
                   disabled={busy}
-                  selectedFileName={createProductImage?.fileName ?? null}
+                  selectedFileName={editProduct.pendingFileName}
                   onSelect={(f) => {
                     void readImageFileForUpload(f).then((r) => {
                       if (!r.ok) {
                         setError(r.error);
                         return;
                       }
-                      setCreateProductImage({
-                        imageBase64: r.imageBase64,
-                        imageMimeType: r.imageMimeType,
-                        fileName: f.name,
-                      });
+                      setEditProduct((x) =>
+                        x
+                          ? {
+                              ...x,
+                              pendingImageBase64: r.imageBase64,
+                              pendingImageMime: r.imageMimeType,
+                              pendingFileName: f.name,
+                              clearImage: false,
+                            }
+                          : x,
+                      );
                     });
                   }}
                 />
-                {createProductImage ? (
+                {(editProduct.imageUrl || editProduct.pendingImageBase64) &&
+                !editProduct.clearImage ? (
                   <button
                     type="button"
                     className={btn}
                     disabled={busy}
-                    onClick={() => setCreateProductImage(null)}
+                    onClick={() =>
+                      setEditProduct((x) =>
+                        x
+                          ? {
+                              ...x,
+                              clearImage: true,
+                              pendingImageBase64: null,
+                              pendingImageMime: null,
+                              pendingFileName: null,
+                            }
+                          : x,
+                      )
+                    }
                   >
-                    Clear photo
+                    Remove photo
                   </button>
                 ) : null}
               </div>
             </div>
-          </form>
-          <p className="text-sm text-stone-500">
-            New products are added at the end of their category. Drag by the grip to reorder within the category.
-          </p>
-          <div className="space-y-8">
-            {categories.every((c) => (productsByCategory.get(c.id)?.length ?? 0) === 0) ? (
-              <p className="text-base text-stone-500">No products yet — add one with the form above.</p>
-            ) : null}
-            {categories.map((cat) => {
-              const plist = productsByCategory.get(cat.id) ?? [];
-              if (plist.length === 0) return null;
-              return (
-                <ProductBlock
-                  key={cat.id}
-                  category={cat}
-                  productList={plist}
-                  busy={busy}
-                  categories={categories}
-                  editingProductId={editProduct?.id ?? null}
-                  editProduct={editProduct}
-                  onStartEdit={(p) =>
-                    setEditProduct({
-                      id: p.id,
-                      name: p.name,
-                      priceTmt: p.priceTmt,
-                      categoryId: p.categoryId,
-                      active: p.active,
-                      imageUrl: p.imageUrl ?? null,
-                      pendingImageBase64: null,
-                      pendingImageMime: null,
-                      pendingFileName: null,
-                      clearImage: false,
-                    })
-                  }
-                  onEditChange={(patch) =>
-                    setEditProduct((x) => (x ? { ...x, ...patch } : x))
-                  }
-                  onSaveEdit={() => void saveProductEdit()}
-                  onCancelEdit={() => setEditProduct(null)}
-                  onReorder={async (categoryId, orderedIds) => {
-                    setBusy(true);
-                    try {
-                      await persistProductOrder(categoryId, orderedIds);
-                      await loadProducts();
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : "Reorder failed");
-                      await loadProducts();
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  onDelete={(id) => void deleteProduct(id)}
-                  onImageError={(message) => setError(message)}
-                />
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+            <ProductRecipeEditor
+              disabled={busy}
+              lines={editRecipeLines}
+              onChange={setEditRecipeLines}
+            />
+          </>
+        ) : null}
+      </AdminFormModal>
 
-      {tab === "tables" ? (
-        <div className="space-y-6">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={addTable}>
-            <div className="min-w-[200px] flex-1">
+      <AdminFormModal
+        open={tableModal === "create"}
+        title="Add table"
+        busy={busy}
+        submitLabel="Add table"
+        onClose={() => setTableModal(null)}
+        onSubmit={(e) => void addTable(e)}
+      >
+        <div>
+          <label className="text-sm font-medium text-stone-600">Table label</label>
+          <input
+            className={input}
+            value={tableForm.label}
+            onChange={(e) => setTableForm((t) => ({ ...t, label: e.target.value }))}
+            required
+            autoFocus
+          />
+        </div>
+      </AdminFormModal>
+
+      <AdminFormModal
+        open={tableModal === "edit" && editTable != null}
+        title="Edit table"
+        busy={busy}
+        submitLabel="Save"
+        onClose={() => {
+          setTableModal(null);
+          setEditTable(null);
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveTableEdit();
+        }}
+      >
+        {editTable ? (
+          <>
+            <div>
               <label className="text-sm font-medium text-stone-600">Table label</label>
               <input
                 className={input}
-                value={tableForm.label}
-                onChange={(e) => setTableForm((t) => ({ ...t, label: e.target.value }))}
+                value={editTable.label}
+                onChange={(e) => setEditTable((x) => (x ? { ...x, label: e.target.value } : x))}
                 required
+                autoFocus
               />
             </div>
-            <button type="submit" className={btnPrimary} disabled={busy}>
-              Add table
-            </button>
-          </form>
-          <p className="text-sm text-stone-500">New tables are added at the end. Drag to change order.</p>
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onTablesDragEnd(e)}>
-            <SortableContext items={tables.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-              <ul className="space-y-2">
-                {tables.map((t) => {
-                  const isEditing = editTable?.id === t.id;
-                  return (
-                  <SortableRow key={t.id} id={t.id}>
-                    {isEditing && editTable ? (
-                      <div className="flex w-full min-w-0 flex-col gap-3 py-1 sm:flex-row sm:flex-wrap sm:items-end">
-                        <div className="min-w-[200px] flex-1">
-                          <label className="text-sm font-medium text-stone-600">Table label</label>
-                          <input
-                            className={input}
-                            value={editTable.label}
-                            onChange={(e) =>
-                              setEditTable((x) => (x ? { ...x, label: e.target.value } : x))
-                            }
-                          />
-                        </div>
-                        <label className="flex min-h-[48px] cursor-pointer items-center gap-2 self-end text-sm text-stone-700">
-                          <input
-                            type="checkbox"
-                            className="h-5 w-5 rounded border-stone-300"
-                            checked={editTable.active}
-                            onChange={(e) =>
-                              setEditTable((x) => (x ? { ...x, active: e.target.checked } : x))
-                            }
-                          />
-                          Active in POS
-                        </label>
-                        <EditActions
-                          busy={busy}
-                          onSave={() => void saveTableEdit()}
-                          onCancel={() => setEditTable(null)}
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="font-medium text-stone-900">
-                            {t.label}
-                            {!t.active ? <InactiveBadge /> : null}
-                          </span>
-                          <span className="text-sm text-stone-500">open orders: {t._count.orders}</span>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                          <button
-                            type="button"
-                            className={btn}
-                            disabled={busy}
-                            onClick={() =>
-                              setEditTable({ id: t.id, label: t.label, active: t.active })
-                            }
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className={`${btn} border-red-200 text-red-800`}
-                            disabled={busy}
-                            onClick={() => void deleteTable(t.id)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </SortableRow>
-                );
-                })}
-              </ul>
-            </SortableContext>
-          </DndContext>
-        </div>
-      ) : null}
+            <label className="flex min-h-[48px] cursor-pointer items-center gap-2 text-sm text-stone-700">
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-stone-300"
+                checked={editTable.active}
+                onChange={(e) =>
+                  setEditTable((x) => (x ? { ...x, active: e.target.checked } : x))
+                }
+              />
+              Active in POS
+            </label>
+          </>
+        ) : null}
+      </AdminFormModal>
     </div>
   );
 }

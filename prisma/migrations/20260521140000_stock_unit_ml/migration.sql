@@ -1,0 +1,1 @@
+-- StockUnit.ML added (SQLite stores enum values as TEXT; no column change required).

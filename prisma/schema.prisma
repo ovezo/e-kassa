@@ -24,6 +24,24 @@ enum OrderStatus {
   CLOSED
 }
 
+enum StockUnit {
+  G
+  ML
+  PC
+  KG
+  L
+}
+
+enum StockMovementReason {
+  PURCHASE
+  SALE
+  SPOILED
+  EXPIRED
+  INCORRECT_ADD
+  ADJUSTMENT
+  CORRECTION
+}
+
 model User {
   id           String     @id @default(cuid())
   login        String     @unique
@@ -46,16 +64,17 @@ model Category {
 }
 
 model Product {
-  id         String      @id @default(cuid())
-  name       String
-  priceTmt   Float
+  id          String              @id @default(cuid())
+  name        String
+  priceTmt    Float
   /** Public path served by GET /api/product-images/… (filesystem under product-images/). */
-  imageUrl   String?
-  categoryId String
-  category   Category    @relation(fields: [categoryId], references: [id])
-  active     Boolean     @default(true)
-  sortOrder  Int         @default(0)
-  orderLines OrderLine[]
+  imageUrl    String?
+  categoryId  String
+  category    Category            @relation(fields: [categoryId], references: [id])
+  active      Boolean             @default(true)
+  sortOrder   Int                 @default(0)
+  orderLines  OrderLine[]
+  recipeLines ProductRecipeLine[]
 }
 
 model CafeTable {
@@ -85,16 +104,60 @@ model Order {
 }
 
 model OrderLine {
-  id            String   @id @default(cuid())
-  orderId       String
-  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId     String?
-  product       Product? @relation(fields: [productId], references: [id])
-  productName   String
-  unitPriceTmt  Float
-  qty           Int      @default(1)
-  lineTotalTmt  Float
-  createdAt     DateTime @default(now())
+  id             String          @id @default(cuid())
+  orderId        String
+  order          Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product?        @relation(fields: [productId], references: [id])
+  productName    String
+  unitPriceTmt   Float
+  qty            Int             @default(1)
+  lineTotalTmt   Float
+  createdAt      DateTime        @default(now())
+  stockMovements StockMovement[]
+}
+
+model StockItem {
+  id               String              @id @default(cuid())
+  name             String              @unique
+  unit             StockUnit
+  quantityOnHand    Float               @default(0)
+  lastUnitCostTmt   Float?
+  lastSizePerUnit   Float?
+  lastPackageCount  Int?
+  lastReceiveNote   String?
+  active            Boolean             @default(true)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  movements        StockMovement[]
+  recipeLines      ProductRecipeLine[]
+}
+
+model StockMovement {
+  id            String              @id @default(cuid())
+  stockItemId   String
+  stockItem     StockItem           @relation(fields: [stockItemId], references: [id])
+  delta         Float
+  reason        StockMovementReason
+  note          String?
+  unitCostTmt   Float?
+  packageCount  Int?
+  sizePerUnit   Float?
+  orderLineId   String?
+  orderLine     OrderLine?          @relation(fields: [orderLineId], references: [id], onDelete: SetNull)
+  actorUserId   String?
+  createdAt     DateTime            @default(now())
+}
+
+model ProductRecipeLine {
+  id              String    @id @default(cuid())
+  productId       String
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockItemId     String
+  stockItem       StockItem @relation(fields: [stockItemId], references: [id])
+  quantityPerUnit Float
+
+  @@unique([productId, stockItemId])
 }
 
 model Setting {

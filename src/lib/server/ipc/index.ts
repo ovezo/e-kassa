@@ -6,6 +6,7 @@ import { handleOrdersChannel } from "./channels/orders";
 import { handleProductChannel } from "./channels/products";
 import { handleSettingsChannel } from "./channels/settings";
 import { handleStatsChannel } from "./channels/stats";
+import { handleStockChannel } from "./channels/stock";
 import { handleTableChannel } from "./channels/tables";
 import { handleUserChannel } from "./channels/users";
 
@@ -40,6 +41,10 @@ export async function dispatchIpc(
   }
   if (channel.startsWith("stats.")) {
     return handleStatsChannel(prisma, channel, payload);
+  }
+  if (channel.startsWith("stock.")) {
+    const result = await handleStockChannel(prisma, channel, payload);
+    if (result !== undefined) return result;
   }
   throw new Error(`Unknown channel: ${channel}`);
 }

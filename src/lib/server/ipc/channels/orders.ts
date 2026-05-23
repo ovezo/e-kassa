@@ -8,6 +8,12 @@ import {
   DELIVERY_FEE_STEP_TMT,
 } from "../../../pos/delivery-fee";
 import { audit } from "../audit";
+import {
+  adjustSaleQty,
+  deductForSale,
+  restoreForSale,
+  type StockWarning,
+} from "../../stock";
 
 const FEE_DEFAULTS: Record<string, string> = {
   service_fee_percent: "10",
@@ -224,6 +230,7 @@ export async function handleOrdersChannel(
       const initialDeliveryFeeTmt =
         type === OrderType.TAKEAWAY_DELIVERY ? defaultDeliveryFeeTmt(settings) : 0;
 
+      let stockWarnings: StockWarning[] = [];
       const created = await prisma.$transaction(async (tx) => {
         const o = await tx.order.create({
           data: {
@@ -234,7 +241,7 @@ export async function handleOrdersChannel(
             deliveryFeeTmt: initialDeliveryFeeTmt,
           },
         });
-        await tx.orderLine.create({
+        const line = await tx.orderLine.create({
           data: {
             orderId: o.id,
             productId: product.id,
@@ -243,6 +250,12 @@ export async function handleOrdersChannel(
             qty: qtyAdd,
             lineTotalTmt,
           },
+        });
+        stockWarnings = await deductForSale(tx, {
+          productId: product.id,
+          qty: qtyAdd,
+          orderLineId: line.id,
+          actorUserId,
         });
         return o;
       });
@@ -260,7 +273,7 @@ export async function handleOrdersChannel(
         entity: "Order",
         payload: { id: full.id, type, productId },
       });
-      return { ok: true as const, order: full };
+      return { ok: true as const, order: full, stockWarnings };
     }
 
     case "orders.get": {
@@ -474,17 +487,24 @@ export async function handleOrdersChannel(
         where: { orderId, productId },
       });
 
-      if (existing) {
-        const qty = existing.qty + qtyAdd;
-        const lineTotalTmt = round2(existing.unitPriceTmt * qty);
-        await prisma.orderLine.update({
-          where: { id: existing.id },
-          data: { qty, lineTotalTmt },
-        });
-      } else {
+      const stockWarnings = await prisma.$transaction(async (tx) => {
+        if (existing) {
+          const qty = existing.qty + qtyAdd;
+          const lineTotalTmt = round2(existing.unitPriceTmt * qty);
+          await tx.orderLine.update({
+            where: { id: existing.id },
+            data: { qty, lineTotalTmt },
+          });
+          return adjustSaleQty(tx, {
+            orderLineId: existing.id,
+            oldQty: existing.qty,
+            newQty: qty,
+            actorUserId,
+          });
+        }
         const unitPriceTmt = product.priceTmt;
         const lineTotalTmt = round2(unitPriceTmt * qtyAdd);
-        await prisma.orderLine.create({
+        const line = await tx.orderLine.create({
           data: {
             orderId,
             productId,
@@ -494,7 +514,13 @@ export async function handleOrdersChannel(
             lineTotalTmt,
           },
         });
-      }
+        return deductForSale(tx, {
+          productId,
+          qty: qtyAdd,
+          orderLineId: line.id,
+          actorUserId,
+        });
+      });
 
       await recalcOrderTotals(prisma, orderId);
       await audit(prisma, {
@@ -508,7 +534,7 @@ export async function handleOrdersChannel(
         where: { id: orderId },
         include: orderInclude,
       });
-      return { ok: true as const, order: updated };
+      return { ok: true as const, order: updated, stockWarnings };
     }
 
     case "orders.updateLineQty": {
@@ -526,10 +552,19 @@ export async function handleOrdersChannel(
       });
       if (!line) return { ok: false as const, error: "Line not found" };
 
+      const oldQty = line.qty;
       const lineTotalTmt = round2(line.unitPriceTmt * qty);
-      await prisma.orderLine.update({
-        where: { id: lineId },
-        data: { qty, lineTotalTmt },
+      const stockWarnings = await prisma.$transaction(async (tx) => {
+        await tx.orderLine.update({
+          where: { id: lineId },
+          data: { qty, lineTotalTmt },
+        });
+        return adjustSaleQty(tx, {
+          orderLineId: lineId,
+          oldQty,
+          newQty: qty,
+          actorUserId,
+        });
       });
       await recalcOrderTotals(prisma, orderId);
       await audit(prisma, {
@@ -542,7 +577,7 @@ export async function handleOrdersChannel(
         where: { id: orderId },
         include: orderInclude,
       });
-      return { ok: true as const, order: updated };
+      return { ok: true as const, order: updated, stockWarnings };
     }
 
     case "orders.removeLine": {
@@ -560,7 +595,10 @@ export async function handleOrdersChannel(
       });
       if (!line) return { ok: false as const, error: "Line not found" };
 
-      await prisma.orderLine.delete({ where: { id: lineId } });
+      await prisma.$transaction(async (tx) => {
+        await restoreForSale(tx, { orderLineId: lineId, actorUserId });
+        await tx.orderLine.delete({ where: { id: lineId } });
+      });
       await recalcOrderTotals(prisma, orderId);
       await audit(prisma, {
         userId: actorUserId,
