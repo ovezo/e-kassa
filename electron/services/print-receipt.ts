@@ -2,7 +2,7 @@ import { BrowserWindow, type PrinterInfo, type WebContentsPrintOptions } from "e
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { logWindowsPrinterChecklist, summarizePrintersDetailed } from "./print-diagnostics";
+import { logWindowsPrinterChecklist } from "./print-diagnostics";
 import { logPrint } from "./print-log";
 
 /**
@@ -13,6 +13,16 @@ const RECEIPT_WINDOW_WIDTH_PX = 576;
 const RECEIPT_WINDOW_HEIGHT_PX = 1600;
 
 const THERMAL_DPI = 203;
+
+/** Max wait for receipt text after load (logo/data URLs are usually instant). */
+const RECEIPT_RENDER_POLL_MS = 350;
+const RECEIPT_RENDER_POLL_INTERVAL_MS = 16;
+
+const PRINTER_LIST_CACHE_MS = 60_000*6*60; // 6 hours
+
+let receiptPrintWindow: BrowserWindow | null = null;
+let printerListCache: { at: number; printers: PrinterInfo[] } | null = null;
+let printJobTail: Promise<unknown> = Promise.resolve();
 
 function printerScore(name: string): number {
   const n = name.toLowerCase();
@@ -291,6 +301,79 @@ function delay(ms: number): Promise<void> {
   });
 }
 
+function getOrCreateReceiptPrintWindow(): BrowserWindow {
+  if (receiptPrintWindow && !receiptPrintWindow.isDestroyed()) {
+    return receiptPrintWindow;
+  }
+
+  receiptPrintWindow = new BrowserWindow({
+    show: false,
+    width: RECEIPT_WINDOW_WIDTH_PX,
+    height: RECEIPT_WINDOW_HEIGHT_PX,
+    backgroundColor: "#ffffff",
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+    },
+  });
+
+  return receiptPrintWindow;
+}
+
+async function waitForLayoutFrames(
+  webContents: Electron.WebContents,
+): Promise<void> {
+  await webContents.executeJavaScript(`
+    new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(resolve);
+      });
+    });
+  `);
+}
+
+async function waitForReceiptBody(
+  webContents: Electron.WebContents,
+): Promise<{ scrollHeight: number; innerTextLength: number }> {
+  const deadline = Date.now() + RECEIPT_RENDER_POLL_MS;
+
+  while (Date.now() < deadline) {
+    const content = await measureReceiptContent(webContents);
+    if (content.innerTextLength >= 8 && content.scrollHeight > 0) {
+      return content;
+    }
+    await delay(RECEIPT_RENDER_POLL_INTERVAL_MS);
+  }
+
+  return measureReceiptContent(webContents);
+}
+
+async function resolveReceiptPrinter(
+  webContents: Electron.WebContents,
+  preferredPrinterName?: string,
+): Promise<string | undefined> {
+  const pref = preferredPrinterName?.trim();
+  if (pref) {
+    return pref;
+  }
+
+  const now = Date.now();
+  let printers: PrinterInfo[];
+
+  if (
+    printerListCache &&
+    now - printerListCache.at < PRINTER_LIST_CACHE_MS
+  ) {
+    printers = printerListCache.printers;
+  } else {
+    printers = await webContents.getPrintersAsync();
+    printerListCache = { at: now, printers };
+  }
+
+  return pickReceiptPrinter(printers, preferredPrinterName);
+}
+
 async function loadReceiptHtml(
   win: BrowserWindow,
   html: string,
@@ -335,8 +418,17 @@ export type PrintReceiptHtmlResult =
       dialogFallback: boolean;
     };
 
-/** Silent thermal printing */
-export function printReceiptHtml(
+function unlinkTmpReceipt(tmpPath: string | null): void {
+  if (!tmpPath) return;
+
+  try {
+    fs.unlinkSync(tmpPath);
+  } catch {
+    //
+  }
+}
+
+async function runSilentReceiptPrint(
   html: string,
   preferredPrinterName?: string,
 ): Promise<PrintReceiptHtmlResult> {
@@ -346,257 +438,104 @@ export function printReceiptHtml(
       preferredPrinterName?.trim() || "(auto)",
   });
 
-  return new Promise((resolve) => {
-    const win = new BrowserWindow({
-      show: false,
+  const win = getOrCreateReceiptPrintWindow();
+  let tmpPath: string | null = null;
 
-      width: RECEIPT_WINDOW_WIDTH_PX,
-      height: RECEIPT_WINDOW_HEIGHT_PX,
+  try {
+    tmpPath = await loadReceiptHtml(win, html);
 
-      backgroundColor: "#ffffff",
+    await waitForLayoutFrames(win.webContents);
 
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        sandbox: false,
-      },
-    });
+    const content = await waitForReceiptBody(win.webContents);
 
-    /* =========================
-       DEBUG WEB CONTENTS EVENTS
-       ========================= */
+    logPrint("Receipt rendered in print window", content);
 
-    win.webContents.on("did-start-loading", () => {
-      logPrint("did-start-loading");
-    });
+    if (content.innerTextLength < 8) {
+      logPrint("Warning: receipt body looks empty before print");
+    }
 
-    win.webContents.on("dom-ready", () => {
-      logPrint("dom-ready");
-    });
+    const contentHeight = Math.ceil(content.scrollHeight) + 40;
 
-    win.webContents.on("did-stop-loading", () => {
-      logPrint("did-stop-loading");
-    });
+    win.setContentSize(RECEIPT_WINDOW_WIDTH_PX, contentHeight);
 
-    win.webContents.on("did-finish-load", () => {
-      logPrint("did-finish-load");
-    });
+    await waitForLayoutFrames(win.webContents);
 
-    win.webContents.on(
-      "did-fail-load",
-      (_e, code, desc) => {
-        logPrint("did-fail-load", {
-          code,
-          desc,
-        });
-      },
+    const deviceName = await resolveReceiptPrinter(
+      win.webContents,
+      preferredPrinterName,
     );
 
-    win.webContents.on(
-      "render-process-gone",
-      (_e, details) => {
-        logPrint("render-process-gone", details);
-      },
-    );
-
-    win.webContents.on("unresponsive", () => {
-      logPrint("webContents unresponsive");
-    });
-
-    win.webContents.on("responsive", () => {
-      logPrint("webContents responsive");
-    });
-
-    let tmpPath: string | null = null;
-
-    const cleanup = () => {
-      if (tmpPath) {
-        try {
-          fs.unlinkSync(tmpPath);
-        } catch {
-          //
-        }
-
-        tmpPath = null;
-      }
-
-      if (!win.isDestroyed()) {
-        win.destroy();
-      }
-    };
-
-    const fail = (
-      error: string,
-      detail?: unknown,
-    ) => {
-      logPrint(error, detail);
-
-      cleanup();
-
-      resolve({
-        ok: false,
-        error,
-        dialogFallback: true,
+    if (!deviceName) {
+      logPrint("Receipt printer not found", {
+        preferredPrinterName: preferredPrinterName?.trim() || null,
       });
+
+      return {
+        ok: false,
+        error: "Receipt printer not found",
+        dialogFallback: true,
+      };
+    }
+
+    if (!preferredPrinterName?.trim()) {
+      logPrint("Printer selected for silent print", {
+        deviceName,
+        cachedList:
+          printerListCache != null &&
+          Date.now() - printerListCache.at < PRINTER_LIST_CACHE_MS,
+      });
+    } else {
+      logPrint("Using configured receipt printer", { deviceName });
+    }
+
+    const { success, failureReason, attempt } = await trySilentPrint(
+      win.webContents,
+      deviceName,
+    );
+
+    if (success) {
+      logPrint("Silent print job submitted", { deviceName, attempt });
+      return { ok: true, mode: "silent" };
+    }
+
+    const error = failureReason || `Could not print to ${deviceName}`;
+
+    logWindowsPrinterChecklist(deviceName);
+    logPrint("Silent print failed; use system dialog", {
+      deviceName,
+      failureReason: failureReason || "(none)",
+    });
+
+    return { ok: false, error, dialogFallback: true };
+  } catch (e) {
+    if (receiptPrintWindow && !receiptPrintWindow.isDestroyed()) {
+      receiptPrintWindow.destroy();
+      receiptPrintWindow = null;
+    }
+
+    logPrint("Print threw an exception", {
+      error: e instanceof Error ? e.message : String(e),
+      stack: e instanceof Error ? e.stack : undefined,
+    });
+
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : "Print failed",
+      dialogFallback: true,
     };
+  } finally {
+    unlinkTmpReceipt(tmpPath);
+  }
+}
 
-    const run = async () => {
-      try {
-        logPrint("About to load receipt HTML");
-
-        tmpPath = await loadReceiptHtml(win, html);
-
-        logPrint("loadReceiptHtml completed", {
-          tmpPath,
-          currentURL: win.webContents.getURL(),
-        });
-
-        logPrint("Waiting for render stabilization");
-
-        await delay(1200);
-
-        logPrint("Render stabilization completed");
-
-        logPrint(
-          "About to execute layout stabilization script",
-        );
-
-        await win.webContents.executeJavaScript(`
-          new Promise((resolve) => {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(resolve);
-            });
-          });
-        `);
-
-        logPrint("Layout stabilization completed");
-
-        const content = await measureReceiptContent(
-          win.webContents,
-        );
-
-        logPrint(
-          "Receipt rendered in print window",
-          content,
-        );
-
-        if (content.innerTextLength < 8) {
-          logPrint(
-            "Warning: receipt body looks empty before print",
-          );
-        }
-
-        const contentHeight =
-          Math.ceil(content.scrollHeight) + 40;
-
-        win.setContentSize(
-          RECEIPT_WINDOW_WIDTH_PX,
-          contentHeight,
-        );
-
-        await delay(800);
-
-        logPrint("About to enumerate printers");
-
-        const printers =
-          await win.webContents.getPrintersAsync();
-
-        logPrint("Printers enumerated", {
-          count: printers.length,
-          printers:
-            summarizePrintersDetailed(printers),
-        });
-
-        const deviceName = pickReceiptPrinter(
-          printers,
-          preferredPrinterName,
-        );
-
-        if (!deviceName) {
-          fail(
-            "Receipt printer not found",
-            {
-              preferredPrinterName:
-                preferredPrinterName?.trim() ||
-                null,
-            },
-          );
-
-          return;
-        }
-
-        logPrint("Using printer for silent print", {
-          deviceName,
-        });
-
-        logPrint(
-          "About to call trySilentPrint",
-        );
-
-        const {
-          success,
-          failureReason,
-          attempt,
-        } = await trySilentPrint(
-          win.webContents,
-          deviceName,
-        );
-
-        await delay(1000);
-
-        if (success) {
-          logPrint("Silent print job submitted", {
-            deviceName,
-            attempt,
-          });
-
-          cleanup();
-
-          resolve({
-            ok: true,
-            mode: "silent",
-          });
-
-          return;
-        }
-
-        cleanup();
-
-        const error =
-          failureReason ||
-          `Could not print to ${deviceName}`;
-
-        logWindowsPrinterChecklist(deviceName);
-
-        logPrint(
-          "Silent print failed; use system dialog",
-          {
-            deviceName,
-            failureReason:
-              failureReason || "(none)",
-          },
-        );
-
-        resolve({
-          ok: false,
-          error,
-          dialogFallback: true,
-        });
-      } catch (e) {
-        fail("Print threw an exception", {
-          error:
-            e instanceof Error
-              ? e.message
-              : String(e),
-
-          stack:
-            e instanceof Error
-              ? e.stack
-              : undefined,
-        });
-      }
-    };
-
-    void run();
-  });
+/** Silent thermal printing */
+export function printReceiptHtml(
+  html: string,
+  preferredPrinterName?: string,
+): Promise<PrintReceiptHtmlResult> {
+  const job = printJobTail.then(() =>
+    runSilentReceiptPrint(html, preferredPrinterName),
+  );
+  printJobTail = job.catch(() => {});
+  return job;
 }
