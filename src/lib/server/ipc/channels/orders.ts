@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { OrderStatus, OrderType } from "@prisma/client";
+import { OrderStatus, OrderType, Role } from "@prisma/client";
 import { z } from "zod";
 import { getBusinessDayRange } from "../../../business-day";
 import {
@@ -125,6 +125,16 @@ const discardIfEmptySchema = z.object({
   orderId: z.string(),
   actorUserId: z.string().optional(),
 });
+
+const daySummarySchema = z.object({
+  actorUserId: z.string(),
+});
+
+/** Day/period summaries expose revenue totals, so only active admins may read them. */
+async function isActiveAdmin(prisma: PrismaClient, userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  return !!user && user.active && user.role === Role.ADMIN;
+}
 
 const listByDateRangeSchema = z.object({
   startDate: z.string(),
@@ -338,8 +348,11 @@ export async function handleOrdersChannel(
     }
 
     case "orders.daySummaryByDateRange": {
-      const parsed = listByDateRangeSchema.safeParse(payload);
+      const parsed = listByDateRangeSchema.merge(daySummarySchema).safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
       
       const startDate = new Date(parsed.data.startDate);
       const endDate = new Date(parsed.data.endDate);
@@ -409,6 +422,11 @@ export async function handleOrdersChannel(
     }
 
     case "orders.daySummary": {
+      const parsed = daySummarySchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
       const { start, end } = getBusinessDayRange();
       const orders = await prisma.order.findMany({
         where: {
@@ -450,20 +468,23 @@ export async function handleOrdersChannel(
         .sort((a, b) => a.productName.localeCompare(b.productName));
 
       return {
-        businessDayStart: start.toISOString(),
-        businessDayEnd: end.toISOString(),
-        venueName: venueRow?.value ?? "Coffee Shop",
-        orderCount: orders.length,
-        products,
-        service:
-          serviceCount > 0
-            ? { count: serviceCount, totalTmt: round2(serviceTotal) }
-            : null,
-        delivery:
-          deliveryCount > 0
-            ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
-            : null,
-        dayTotalTmt: round2(dayTotal),
+        ok: true as const,
+        summary: {
+          businessDayStart: start.toISOString(),
+          businessDayEnd: end.toISOString(),
+          venueName: venueRow?.value ?? "Coffee Shop",
+          orderCount: orders.length,
+          products,
+          service:
+            serviceCount > 0
+              ? { count: serviceCount, totalTmt: round2(serviceTotal) }
+              : null,
+          delivery:
+            deliveryCount > 0
+              ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
+              : null,
+          dayTotalTmt: round2(dayTotal),
+        },
       };
     }
 

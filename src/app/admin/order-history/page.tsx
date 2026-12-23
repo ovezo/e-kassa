@@ -157,6 +157,7 @@ export default function AdminOrderHistoryPage() {
           {
             startDate: start.toISOString(),
             endDate: end.toISOString(),
+            actorUserId: readSession()?.id,
           },
         ),
         unikassaInvoke<Record<string, string>>("settings.getAll"),

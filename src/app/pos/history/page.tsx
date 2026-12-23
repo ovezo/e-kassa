@@ -81,14 +81,23 @@ export default function PosHistoryPage() {
   }
 
   async function openDaySummary() {
+    const session = readSession();
+    if (session?.role !== "ADMIN") return;
     setSummaryBusy(true);
     setError(null);
     try {
-      const [summary, cfg] = await Promise.all([
-        unikassaInvoke<DaySummaryData>("orders.daySummary"),
+      const [result, cfg] = await Promise.all([
+        unikassaInvoke<{ ok: boolean; summary?: DaySummaryData; error?: string }>(
+          "orders.daySummary",
+          { actorUserId: session.id },
+        ),
         unikassaInvoke<Record<string, string>>("settings.getAll"),
       ]);
-      setDaySummary(summary);
+      if (!result.ok || !result.summary) {
+        setError(result.error ?? "Failed to load summary");
+        return;
+      }
+      setDaySummary(result.summary);
       setSettings(cfg);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load summary");
@@ -185,14 +194,16 @@ export default function PosHistoryPage() {
         backHref="/pos/open"
         actions={
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={btnAction}
-              disabled={summaryBusy}
-              onClick={() => void openDaySummary()}
-            >
-              {t("pos.history.printDaySummary")}
-            </button>
+            {isAdmin ? (
+              <button
+                type="button"
+                className={btnAction}
+                disabled={summaryBusy}
+                onClick={() => void openDaySummary()}
+              >
+                {t("pos.history.printDaySummary")}
+              </button>
+            ) : null}
             <button
               type="button"
               className="min-h-[44px] touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-2 text-base font-medium hover:bg-stone-50"
@@ -235,7 +246,7 @@ export default function PosHistoryPage() {
         onOrderUpdated={onReceiptOrderUpdated}
       />
 
-      {daySummary ? (
+      {isAdmin && daySummary ? (
         <ReceiptModal
           open
           onClose={() => setDaySummary(null)}
