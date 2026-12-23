@@ -18,6 +18,8 @@ export function receiptPrintLabels(
     grandTotal: t("pos.receipt.print.grandTotal"),
     eltipBerme: t("pos.receipt.print.eltipBerme"),
     hyzmat: t("pos.receipt.print.hyzmat"),
+    arzanladys: t("pos.receipt.print.arzanladys"),
+    receiptNo: t("pos.receipt.print.receiptNo"),
     footer: t("pos.receipt.print.footer"),
   };
 }

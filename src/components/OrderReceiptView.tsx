@@ -4,6 +4,7 @@ import { OrderType } from "@prisma/client";
 import { formatTmt } from "@/lib/format-money";
 import type { ReceiptLine, ReceiptTotals } from "@/lib/pos/receipt-print";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
+import { DiscountRow } from "@/components/pos/DiscountRow";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
 
 type OrderReceiptViewProps = {
@@ -70,6 +71,11 @@ export function OrderReceiptView({
         {orderType === OrderType.TAKEAWAY_DELIVERY ? (
           <DeliveryFeeRow deliveryFeeTmt={totals.deliveryFeeTmt} t={t} />
         ) : null}
+        <DiscountRow
+          discountTmt={totals.discountTmt ?? 0}
+          discountPercent={totals.discountPercent}
+          t={t}
+        />
         <div className="flex justify-between border-t border-stone-900 pt-2 text-base font-bold text-stone-900">
           <dt>{t("pos.order.total")}</dt>
           <dd>{formatTmt(totals.totalTmt)}</dd>

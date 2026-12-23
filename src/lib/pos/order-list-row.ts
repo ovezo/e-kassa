@@ -1,4 +1,5 @@
 import type { OrderStatus, OrderType } from "@prisma/client";
+import type { DiscountType } from "./discount";
 
 export type PosOrderListRow = {
   id: string;
@@ -29,5 +30,8 @@ export type PosOrderDetail = {
   serviceFeeTmt: number;
   serviceFeeWaived: boolean;
   deliveryFeeTmt: number;
+  discountType: DiscountType | null;
+  discountValue: number;
+  discountTmt: number;
   totalTmt: number;
 };

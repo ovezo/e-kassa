@@ -42,6 +42,8 @@ const printReceiptSchema = z.object({
     deliveryFeeTmt: z.number(),
     totalTmt: z.number(),
     serviceFeeWaived: z.boolean().optional(),
+    discountTmt: z.number().optional(),
+    discountPercent: z.number().optional(),
   }),
   labels: z.object({
     kassir: z.string(),
@@ -56,6 +58,8 @@ const printReceiptSchema = z.object({
     grandTotal: z.string(),
     eltipBerme: z.string(),
     hyzmat: z.string(),
+    arzanladys: z.string(),
+    receiptNo: z.string(),
     footer: z.string(),
   }),
   servicePct: z.string(),
@@ -65,6 +69,8 @@ const printReceiptSchema = z.object({
       widthPercent: z.number().min(10).max(100),
     })
     .optional(),
+  receiptNo: z.number().int().optional(),
+  kitchen: z.boolean().optional(),
 });
 
 export function registerIpcHandlers(prisma: PrismaClient): void {

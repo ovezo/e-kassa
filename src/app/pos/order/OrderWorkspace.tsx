@@ -16,11 +16,13 @@ import {
   type ReceiptLine,
   type ReceiptTotals,
 } from "@/lib/pos/receipt-print";
-import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
-import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
+import { DiscountRow } from "@/components/pos/DiscountRow";
+import { ReprintReasonDialog } from "@/components/pos/ReprintReasonDialog";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
+import { useOrderReceiptPrint } from "@/components/pos/useOrderReceiptPrint";
 import { DELIVERY_FEE_STEP_TMT } from "@/lib/pos/delivery-fee";
+import type { DiscountType } from "@/lib/pos/discount";
 import {
   buildReceiptPrintPayload,
   receiptCustomerLabel,
@@ -64,6 +66,9 @@ type OrderDetail = {
   serviceFeeTmt: number;
   serviceFeeWaived: boolean;
   deliveryFeeTmt: number;
+  discountType: DiscountType | null;
+  discountValue: number;
+  discountTmt: number;
   totalTmt: number;
   openedBy: { id: string; displayName: string };
 };
@@ -175,7 +180,16 @@ export function OrderWorkspace() {
     /** Frozen totals for read-only (closed) receipt preview. */
     totals?: ReceiptTotals;
   } | null>(null);
-  const [printBusy, setPrintBusy] = useState(false);
+  const {
+    printBusy,
+    printError,
+    askingReason,
+    printCustomer,
+    printKitchen,
+    cancelReason,
+    confirmReason,
+    resetPrint,
+  } = useOrderReceiptPrint(order?.id ?? null, buildPrintPayload);
   const prevEffectiveOrderIdRef = useRef<string | null | undefined>(undefined);
 
   const storeProducts = useMemo(() => products.filter((p) => p.active), [products]);
@@ -311,6 +325,8 @@ export function OrderWorkspace() {
       fullDeliveryFeeTmt: viewOrder.deliveryFeeTmt,
       includeDelivery: true,
       serviceFeeWaived: viewOrder.serviceFeeWaived,
+      discountType: viewOrder.discountType,
+      discountValue: viewOrder.discountValue,
     });
   }, [printJob, viewOrder, receiptVisibleLines, settings]);
 
@@ -344,6 +360,24 @@ export function OrderWorkspace() {
       const res = await unikassaInvoke<{ ok: boolean; order?: OrderDetail; error?: string }>(
         "orders.adjustDeliveryFee",
         { orderId: order.id, delta, actorUserId: session.id },
+      );
+      if (!res.ok || !res.order) setError(res.error ?? "Update failed");
+      else setOrder(res.order);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setDiscount(type: DiscountType | null, value: number) {
+    if (!order || !session || !orderIsOpen) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await unikassaInvoke<{ ok: boolean; order?: OrderDetail; error?: string }>(
+        "orders.setDiscount",
+        { orderId: order.id, type, value, actorUserId: session.id },
       );
       if (!res.ok || !res.order) setError(res.error ?? "Update failed");
       else setOrder(res.order);
@@ -511,7 +545,7 @@ export function OrderWorkspace() {
 
   function closeReceiptModal() {
     setPrintJob(null);
-    setPrintBusy(false);
+    resetPrint();
   }
 
   if (!order && !pendingOrderContext) {
@@ -567,6 +601,9 @@ export function OrderWorkspace() {
     serviceFeeTmt: 0,
     serviceFeeWaived: false,
     deliveryFeeTmt: 0,
+    discountType: null,
+    discountValue: 0,
+    discountTmt: 0,
     totalTmt: 0,
     openedBy: { id: session?.id ?? "", displayName: session?.displayName ?? "" },
   } as OrderDetail : null;
@@ -620,34 +657,6 @@ export function OrderWorkspace() {
       labels,
       servicePct,
     });
-  }
-
-  async function handlePrintReceipt() {
-    const payload = buildPrintPayload();
-    if (!payload || receiptVisibleLines.length === 0) return;
-    setPrintBusy(true);
-    setError(null);
-    try {
-      const res = await printReceiptSilent(await attachReceiptLogo(payload));
-      if (!res.ok) {
-        setError(
-          `${res.error ?? t("pos.order.receiptPrintFailed")} ${t("pos.order.receiptPrintTrySystem")}`,
-        );
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("pos.order.receiptPrintFailed"));
-    } finally {
-      setPrintBusy(false);
-    }
-  }
-
-  async function handleSystemPrint() {
-    const payload = buildPrintPayload();
-    if (!payload || receiptVisibleLines.length === 0) return;
-
-    setError(null);
-    const res = printReceiptSystemDialog(await attachReceiptLogo(payload));
-    if (!res.ok) setError(res.error ?? t("pos.order.receiptPrintFailed"));
   }
 
   return (
@@ -812,6 +821,13 @@ export function OrderWorkspace() {
                   t={t}
                 />
               ) : null}
+              <DiscountRow
+                discountTmt={displayOrder.discountTmt}
+                discountPercent={
+                  displayOrder.discountType === "PERCENT" ? displayOrder.discountValue : undefined
+                }
+                t={t}
+              />
               <div className="flex justify-between text-base font-bold text-stone-900">
                 <dt>{t("pos.order.total")}</dt>
                 <dd>{formatTmt(displayOrder.totalTmt)}</dd>
@@ -857,6 +873,9 @@ export function OrderWorkspace() {
                       deliveryFeeTmt: order.deliveryFeeTmt,
                       totalTmt: order.totalTmt,
                       serviceFeeWaived: order.serviceFeeWaived,
+                      discountTmt: order.discountTmt,
+                      discountPercent:
+                        order.discountType === "PERCENT" ? order.discountValue : undefined,
                     },
                   });
                 }}
@@ -876,9 +895,11 @@ export function OrderWorkspace() {
           onReset={
             printJob.editable && printJob.omittedLineIds.length > 0 ? resetReceiptLines : undefined
           }
-          onPrint={() => void handlePrintReceipt()}
-          onSystemPrint={handleSystemPrint}
+          onPrint={() => void printCustomer("direct")}
+          onKitchenPrint={() => void printKitchen()}
+          onSystemPrint={() => void printCustomer("system")}
           printBusy={printBusy}
+          printError={printError}
         >
           {printJob.editable ? (
             <EditableOrderReceiptView
@@ -896,6 +917,10 @@ export function OrderWorkspace() {
               onToggleServiceFee={() => void toggleServiceFeeWaived()}
               onDecreaseDeliveryFee={() => void adjustDeliveryFee(-DELIVERY_FEE_STEP_TMT)}
               onIncreaseDeliveryFee={() => void adjustDeliveryFee(DELIVERY_FEE_STEP_TMT)}
+              discountType={order.discountType}
+              discountValue={order.discountValue}
+              discountBusy={busy}
+              onDiscountChange={(type, value) => void setDiscount(type, value)}
               t={t}
             />
           ) : (
@@ -912,6 +937,9 @@ export function OrderWorkspace() {
               t={t}
             />
           )}
+          {askingReason ? (
+            <ReprintReasonDialog onCancel={cancelReason} onConfirm={confirmReason} />
+          ) : null}
         </ReceiptModal>
       ) : null}
     </div>

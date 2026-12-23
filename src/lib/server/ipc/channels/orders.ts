@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { OrderStatus, OrderType, Role } from "@prisma/client";
+import { OrderStatus, OrderType } from "@prisma/client";
 import { z } from "zod";
 import { getBusinessDayRange } from "../../../business-day";
 import {
@@ -7,7 +7,16 @@ import {
   defaultDeliveryFeeTmt,
   DELIVERY_FEE_STEP_TMT,
 } from "../../../pos/delivery-fee";
+import { calcDiscountTmt, isValidDiscount } from "../../../pos/discount";
+import { REPRINT_REASON_MAX_LENGTH } from "../../../pos/receipt-reprint";
 import { audit } from "../audit";
+import { isActiveAdmin } from "../is-active-admin";
+import {
+  listPrintedReceipts,
+  listReceiptReprints,
+  prepareReceiptPrint,
+  recordReceiptPrint,
+} from "../receipt-prints";
 import {
   adjustSaleQty,
   deductForSale,
@@ -52,10 +61,11 @@ async function recalcOrderTotals(prisma: PrismaClient, orderId: string): Promise
     deliveryFeeTmt = round2(order.deliveryFeeTmt);
   }
   const serviceInTotal = order.serviceFeeWaived ? 0 : serviceFeeTmt;
-  const totalTmt = round2(subtotal + serviceInTotal + deliveryFeeTmt);
+  const discountTmt = calcDiscountTmt(subtotal, order.discountType, order.discountValue);
+  const totalTmt = round2(subtotal + serviceInTotal + deliveryFeeTmt - discountTmt);
   await prisma.order.update({
     where: { id: orderId },
-    data: { subtotalTmt: subtotal, serviceFeeTmt, deliveryFeeTmt, totalTmt },
+    data: { subtotalTmt: subtotal, serviceFeeTmt, deliveryFeeTmt, discountTmt, totalTmt },
   });
 }
 
@@ -116,6 +126,33 @@ const adjustDeliveryFeeSchema = z.object({
   actorUserId: z.string(),
 });
 
+const setDiscountSchema = z.object({
+  orderId: z.string(),
+  /** Null removes the discount. */
+  type: z.enum(["PERCENT", "AMOUNT"]).nullable(),
+  value: z.number(),
+  actorUserId: z.string(),
+});
+
+const prepareReceiptPrintSchema = z.object({
+  orderId: z.string(),
+});
+
+const listReceiptsSchema = z.object({
+  actorUserId: z.string(),
+  no: z.number().int().optional(),
+  /** Paging: only numbers below this one. */
+  beforeNo: z.number().int().optional(),
+});
+
+const recordReceiptPrintSchema = z.object({
+  orderId: z.string(),
+  actorUserId: z.string(),
+  method: z.enum(["direct", "system"]),
+  totalTmt: z.number(),
+  reason: z.string().trim().max(REPRINT_REASON_MAX_LENGTH).optional(),
+});
+
 const deleteOrderSchema = z.object({
   orderId: z.string(),
   actorUserId: z.string(),
@@ -126,15 +163,10 @@ const discardIfEmptySchema = z.object({
   actorUserId: z.string().optional(),
 });
 
+/** Day/period summaries expose revenue totals, so only active admins may read them. */
 const daySummarySchema = z.object({
   actorUserId: z.string(),
 });
-
-/** Day/period summaries expose revenue totals, so only active admins may read them. */
-async function isActiveAdmin(prisma: PrismaClient, userId: string): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  return !!user && user.active && user.role === Role.ADMIN;
-}
 
 const listByDateRangeSchema = z.object({
   startDate: z.string(),
@@ -374,6 +406,8 @@ export async function handleOrdersChannel(
       let serviceTotal = 0;
       let deliveryCount = 0;
       let deliveryTotal = 0;
+      let discountCount = 0;
+      let discountTotal = 0;
       let dayTotal = 0;
 
       for (const o of orders) {
@@ -385,6 +419,10 @@ export async function handleOrdersChannel(
         if (o.deliveryFeeTmt > 0) {
           deliveryCount += 1;
           deliveryTotal += o.deliveryFeeTmt;
+        }
+        if (o.discountTmt > 0) {
+          discountCount += 1;
+          discountTotal += o.discountTmt;
         }
         for (const line of o.lines) {
           const prev = productMap.get(line.productName) ?? { qty: 0, totalTmt: 0 };
@@ -416,7 +454,12 @@ export async function handleOrdersChannel(
             deliveryCount > 0
               ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
               : null,
+          discount:
+            discountCount > 0
+              ? { count: discountCount, totalTmt: round2(discountTotal) }
+              : null,
           dayTotalTmt: round2(dayTotal),
+          reprints: await listReceiptReprints(prisma, startDate, endDate),
         },
       };
     }
@@ -441,6 +484,8 @@ export async function handleOrdersChannel(
       let serviceTotal = 0;
       let deliveryCount = 0;
       let deliveryTotal = 0;
+      let discountCount = 0;
+      let discountTotal = 0;
       let dayTotal = 0;
 
       for (const o of orders) {
@@ -452,6 +497,10 @@ export async function handleOrdersChannel(
         if (o.deliveryFeeTmt > 0) {
           deliveryCount += 1;
           deliveryTotal += o.deliveryFeeTmt;
+        }
+        if (o.discountTmt > 0) {
+          discountCount += 1;
+          discountTotal += o.discountTmt;
         }
         for (const line of o.lines) {
           const prev = productMap.get(line.productName) ?? { qty: 0, totalTmt: 0 };
@@ -483,7 +532,12 @@ export async function handleOrdersChannel(
             deliveryCount > 0
               ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
               : null,
+          discount:
+            discountCount > 0
+              ? { count: discountCount, totalTmt: round2(discountTotal) }
+              : null,
           dayTotalTmt: round2(dayTotal),
+          reprints: await listReceiptReprints(prisma, start, end),
         },
       };
     }
@@ -701,6 +755,62 @@ export async function handleOrdersChannel(
         payload: { orderId, delta, deliveryFeeTmt: newFee },
       });
       return { ok: true as const, order: updated };
+    }
+
+    case "orders.setDiscount": {
+      const parsed = setDiscountSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const { orderId, type, actorUserId } = parsed.data;
+      if (type && !isValidDiscount(type, parsed.data.value)) {
+        return { ok: false as const, error: "Invalid discount" };
+      }
+      const value = type ? parsed.data.value : 0;
+
+      const order = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!order) return { ok: false as const, error: "Order not found" };
+      if (order.status !== OrderStatus.OPEN) {
+        return { ok: false as const, error: "Order is closed" };
+      }
+
+      await prisma.order.update({
+        where: { id: orderId },
+        data: { discountType: type, discountValue: value },
+      });
+      await recalcOrderTotals(prisma, orderId);
+      const updated = await prisma.order.findUnique({
+        where: { id: orderId },
+        include: orderInclude,
+      });
+      if (!updated) return { ok: false as const, error: "Order not found" };
+
+      await audit(prisma, {
+        userId: actorUserId,
+        action: type ? "orders.set_discount" : "orders.remove_discount",
+        entity: "Order",
+        payload: { orderId, type, value, discountTmt: updated.discountTmt },
+      });
+      return { ok: true as const, order: updated };
+    }
+
+    case "orders.prepareReceiptPrint": {
+      const parsed = prepareReceiptPrintSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      return prepareReceiptPrint(prisma, parsed.data.orderId);
+    }
+
+    case "orders.listReceipts": {
+      const parsed = listReceiptsSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
+      return { ok: true as const, ...(await listPrintedReceipts(prisma, parsed.data)) };
+    }
+
+    case "orders.recordReceiptPrint": {
+      const parsed = recordReceiptPrintSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      return recordReceiptPrint(prisma, parsed.data);
     }
 
     case "orders.close": {

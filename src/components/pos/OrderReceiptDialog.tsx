@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { EditableOrderReceiptView } from "@/components/EditableOrderReceiptView";
 import { OrderReceiptView } from "@/components/OrderReceiptView";
 import { ReceiptModal } from "@/components/ReceiptModal";
+import { ReprintReasonDialog } from "@/components/pos/ReprintReasonDialog";
+import { useOrderReceiptPrint } from "@/components/pos/useOrderReceiptPrint";
 import { unikassaInvoke } from "@/lib/electron-api";
 import type { PosOrderDetail } from "@/lib/pos/order-list-row";
 import {
@@ -13,8 +15,6 @@ import {
   type ReceiptLine,
   type ReceiptTotals,
 } from "@/lib/pos/receipt-print";
-import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
-import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
 import {
   buildReceiptPrintPayload,
   receiptCustomerLabel,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/pos/receipt-print-payload";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { DELIVERY_FEE_STEP_TMT } from "@/lib/pos/delivery-fee";
+import type { DiscountType } from "@/lib/pos/discount";
 import { readSession } from "@/lib/session";
 import { OrderType } from "@prisma/client";
 
@@ -46,7 +47,17 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
-  const [printBusy, setPrintBusy] = useState(false);
+  const {
+    printBusy,
+    printError,
+    askingReason,
+    printCustomer,
+    printKitchen,
+    cancelReason,
+    confirmReason,
+    resetPrint,
+  } = useOrderReceiptPrint(orderId, buildPrintPayload);
+  const [discountBusy, setDiscountBusy] = useState(false);
 
   const venueName = settings?.venue_name ?? "Coffee Shop";
   const servicePct = settings?.service_fee_percent ?? "10";
@@ -67,6 +78,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
   );
 
   useEffect(() => {
+    resetPrint();
     if (!orderId) {
       setOrder(null);
       setPrintJob(null);
@@ -110,6 +122,9 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
                   deliveryFeeTmt: orderRes.order.deliveryFeeTmt,
                   totalTmt: orderRes.order.totalTmt,
                   serviceFeeWaived: orderRes.order.serviceFeeWaived,
+                  discountTmt: orderRes.order.discountTmt,
+                  discountPercent:
+                    orderRes.order.discountType === "PERCENT" ? orderRes.order.discountValue : undefined,
                 },
           });
         }
@@ -123,7 +138,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     return () => {
       cancelled = true;
     };
-  }, [orderId]);
+  }, [orderId, resetPrint]);
 
   const receiptVisibleLines = useMemo(() => {
     if (!printJob) return [];
@@ -139,6 +154,8 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
       fullDeliveryFeeTmt: order.deliveryFeeTmt,
       includeDelivery: true,
       serviceFeeWaived: order.serviceFeeWaived,
+      discountType: order.discountType,
+      discountValue: order.discountValue,
     });
   }, [printJob, order, receiptVisibleLines, servicePct]);
 
@@ -203,6 +220,30 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     }
   }
 
+  async function setDiscount(type: DiscountType | null, value: number) {
+    if (!order || order.status !== OrderStatus.OPEN) return;
+    const session = readSession();
+    if (!session) return;
+    setDiscountBusy(true);
+    setError(null);
+    try {
+      const res = await unikassaInvoke<{ ok: boolean; order?: PosOrderDetail; error?: string }>(
+        "orders.setDiscount",
+        { orderId: order.id, type, value, actorUserId: session.id },
+      );
+      if (!res.ok || !res.order) {
+        setError(res.error ?? "Update failed");
+        return;
+      }
+      setOrder(res.order);
+      await onOrderUpdated?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setDiscountBusy(false);
+    }
+  }
+
   function toggleLineOnReceipt(lineId: string) {
     setPrintJob((j) => {
       if (!j?.editable) return j;
@@ -247,35 +288,6 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     });
   }
 
-  async function handlePrintReceipt() {
-    const payload = buildPrintPayload();
-    if (!payload || receiptVisibleLines.length === 0) return;
-
-    setPrintBusy(true);
-    setError(null);
-    try {
-      const res = await printReceiptSilent(await attachReceiptLogo(payload));
-      if (!res.ok) {
-        setError(
-          `${res.error ?? t("pos.order.receiptPrintFailed")} ${t("pos.order.receiptPrintTrySystem")}`,
-        );
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("pos.order.receiptPrintFailed"));
-    } finally {
-      setPrintBusy(false);
-    }
-  }
-
-  async function handleSystemPrint() {
-    const payload = buildPrintPayload();
-    if (!payload || receiptVisibleLines.length === 0) return;
-
-    setError(null);
-    const res = printReceiptSystemDialog(await attachReceiptLogo(payload));
-    if (!res.ok) setError(res.error ?? t("pos.order.receiptPrintFailed"));
-  }
-
   if (!orderId) return null;
 
   if (loading) {
@@ -302,9 +314,11 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
       onReset={
         printJob.editable && printJob.omittedLineIds.length > 0 ? resetReceiptLines : undefined
       }
-      onPrint={() => void handlePrintReceipt()}
-      onSystemPrint={handleSystemPrint}
+      onPrint={() => void printCustomer("direct")}
+      onKitchenPrint={() => void printKitchen()}
+      onSystemPrint={() => void printCustomer("system")}
       printBusy={printBusy}
+      printError={printError}
     >
       {printJob.editable ? (
         <EditableOrderReceiptView
@@ -322,6 +336,10 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
           onToggleServiceFee={() => void toggleServiceFeeWaived()}
           onDecreaseDeliveryFee={() => void adjustDeliveryFee(-DELIVERY_FEE_STEP_TMT)}
           onIncreaseDeliveryFee={() => void adjustDeliveryFee(DELIVERY_FEE_STEP_TMT)}
+          discountType={order.discountType}
+          discountValue={order.discountValue}
+          discountBusy={discountBusy}
+          onDiscountChange={(type, value) => void setDiscount(type, value)}
           t={t}
         />
       ) : (
@@ -338,6 +356,9 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
           t={t}
         />
       )}
+      {askingReason ? (
+        <ReprintReasonDialog onCancel={cancelReason} onConfirm={confirmReason} />
+      ) : null}
     </ReceiptModal>
   );
 }

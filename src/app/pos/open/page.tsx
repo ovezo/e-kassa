@@ -2,6 +2,11 @@
 
 import { PageHeader } from "@/components/PageHeader";
 import { OrderReceiptDialog } from "@/components/pos/OrderReceiptDialog";
+import {
+  filterByOrderType,
+  OrderTypeFilter,
+  type OrderTypeFilterValue,
+} from "@/components/pos/OrderTypeFilter";
 import { PosOrderListCard } from "@/components/pos/PosOrderListCard";
 import { PosOrderListGrid, PosOrderListGridItem } from "@/components/pos/PosOrderListGrid";
 import { usePosOrderListActions } from "@/components/pos/usePosOrderListActions";
@@ -15,6 +20,8 @@ export default function PosOpenOrdersPage() {
   const t = useTranslations();
   const { locale } = useLocale();
   const [orders, setOrders] = useState<PosOrderListRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState<OrderTypeFilterValue>("ALL");
+  const visibleOrders = filterByOrderType(orders, typeFilter);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -71,8 +78,9 @@ export default function PosOpenOrdersPage() {
       {error ? (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-800">{error}</p>
       ) : null}
+      <OrderTypeFilter orders={orders} value={typeFilter} onChange={setTypeFilter} />
       <PosOrderListGrid>
-        {orders.map((o) => (
+        {visibleOrders.map((o) => (
           <PosOrderListGridItem key={o.id}>
             <PosOrderListCard
               order={o}
@@ -88,8 +96,8 @@ export default function PosOpenOrdersPage() {
           </PosOrderListGridItem>
         ))}
       </PosOrderListGrid>
-      {orders.length === 0 && !error ? (
-        <p className="text-lg text-stone-500">{t("pos.open.empty")}</p>
+      {visibleOrders.length === 0 && !error ? (
+        <p className="text-lg text-stone-500">{t(orders.length === 0 ? "pos.open.empty" : "pos.filter.empty")}</p>
       ) : null}
 
       <OrderReceiptDialog

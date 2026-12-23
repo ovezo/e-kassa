@@ -1,4 +1,5 @@
 import { OrderType } from "@prisma/client";
+import { calcDiscountTmt, type DiscountType } from "./discount";
 
 export type ReceiptLine = {
   id: string;
@@ -15,6 +16,9 @@ export type ReceiptTotals = {
   totalTmt: number;
   /** TABLE: service removed from bill but amount kept for display when closed. */
   serviceFeeWaived?: boolean;
+  discountTmt?: number;
+  /** Set only for percentage discounts. */
+  discountPercent?: number;
 };
 
 function roundMoney(n: number): number {
@@ -33,6 +37,8 @@ export function calcReceiptTotals(
     fullDeliveryFeeTmt: number;
     includeDelivery: boolean;
     serviceFeeWaived?: boolean;
+    discountType?: DiscountType | null;
+    discountValue?: number;
   },
 ): ReceiptTotals {
   const subtotalTmt = roundMoney(lines.reduce((s, l) => s + l.lineTotalTmt, 0));
@@ -50,12 +56,16 @@ export function calcReceiptTotals(
 
   const waived = !!options.serviceFeeWaived;
   const serviceInTotal = waived ? 0 : serviceFeeTmt;
-  const totalTmt = roundMoney(subtotalTmt + serviceInTotal + deliveryFeeTmt);
+  const discountValue = options.discountValue ?? 0;
+  const discountTmt = calcDiscountTmt(subtotalTmt, options.discountType, discountValue);
+  const totalTmt = roundMoney(subtotalTmt + serviceInTotal + deliveryFeeTmt - discountTmt);
   return {
     subtotalTmt,
     serviceFeeTmt,
     deliveryFeeTmt,
     totalTmt,
     serviceFeeWaived: waived,
+    discountTmt,
+    discountPercent: options.discountType === "PERCENT" ? discountValue : undefined,
   };
 }

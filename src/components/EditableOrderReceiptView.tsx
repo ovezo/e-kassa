@@ -4,6 +4,8 @@ import { OrderType } from "@prisma/client";
 import { formatTmt } from "@/lib/format-money";
 import type { ReceiptLine, ReceiptTotals } from "@/lib/pos/receipt-print";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
+import { DiscountPicker, DiscountRow } from "@/components/pos/DiscountRow";
+import type { DiscountType } from "@/lib/pos/discount";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
 import { ReceiptStrikeToggle } from "@/components/pos/receipt-strike-toggle";
 
@@ -22,6 +24,10 @@ type EditableOrderReceiptViewProps = {
   onToggleServiceFee?: () => void;
   onDecreaseDeliveryFee?: () => void;
   onIncreaseDeliveryFee?: () => void;
+  discountType: DiscountType | null;
+  discountValue: number;
+  discountBusy?: boolean;
+  onDiscountChange: (type: DiscountType | null, value: number) => void;
   t: (key: string, params?: Record<string, string>) => string;
 };
 
@@ -40,6 +46,10 @@ export function EditableOrderReceiptView({
   onToggleServiceFee,
   onDecreaseDeliveryFee,
   onIncreaseDeliveryFee,
+  discountType,
+  discountValue,
+  discountBusy,
+  onDiscountChange,
   t,
 }: EditableOrderReceiptViewProps) {
   const omittedSet = new Set(omittedLineIds);
@@ -113,11 +123,23 @@ export function EditableOrderReceiptView({
             t={t}
           />
         ) : null}
+        <DiscountRow
+          discountTmt={totals.discountTmt ?? 0}
+          discountPercent={totals.discountPercent}
+          t={t}
+        />
         <div className="flex justify-between border-t border-stone-900 pt-2 text-base font-bold text-stone-900">
           <dt>{t("pos.order.total")}</dt>
           <dd>{formatTmt(totals.totalTmt)}</dd>
         </div>
       </dl>
+      <DiscountPicker
+        type={discountType}
+        value={discountValue}
+        disabled={discountBusy}
+        onChange={onDiscountChange}
+        t={t}
+      />
     </div>
   );
 }

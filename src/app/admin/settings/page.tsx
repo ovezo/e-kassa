@@ -1,5 +1,6 @@
 "use client";
 
+import { ReprintReasonsSettings } from "@/components/admin/ReprintReasonsSettings";
 import { PageHeader } from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { unikassaInvoke } from "@/lib/electron-api";
@@ -57,49 +58,57 @@ export default function AdminSettingsPage() {
       ) : null}
 
       {settings ? (
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SettingField
-              label={t("admin.settings.venueName")}
-              initial={settings.venue_name ?? ""}
-              onSave={(v) => void saveSetting("venue_name", v)}
-              saveLabel={t("common.save")}
-            />
-            <SettingField
-              label={t("admin.settings.venueAddress")}
-              initial={settings.venue_address ?? ""}
-              onSave={(v) => void saveSetting("venue_address", v)}
-              saveLabel={t("common.save")}
-            />
-            <SettingField
-              label={t("admin.settings.receiptFooter")}
-              initial={settings.receipt_footer ?? "NOŞ BOLSUN !"}
-              onSave={(v) => void saveSetting("receipt_footer", v)}
-              saveLabel={t("common.save")}
-            />
-            <SettingField
-              label={t("admin.settings.serviceFee")}
-              initial={settings.service_fee_percent ?? "10"}
-              onSave={(v) => void saveSetting("service_fee_percent", v)}
-              saveLabel={t("common.save")}
-            />
-            <SettingField
-              label={t("admin.settings.deliveryFee")}
-              initial={settings.delivery_fee_tmt ?? "3"}
-              onSave={(v) => void saveSetting("delivery_fee_tmt", v)}
-              saveLabel={t("common.save")}
-            />
-            <ReceiptLogoSettings
-              widthPercent={settings.receipt_logo_width_percent ?? "60"}
-              onSaveWidth={(v) => void saveSetting("receipt_logo_width_percent", v)}
-              onError={setError}
-              onReload={load}
-              actorUserId={actorId}
-              t={t}
-              saveLabel={t("common.save")}
-            />
-          </div>
-        </section>
+        <>
+          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SettingField
+                label={t("admin.settings.venueName")}
+                initial={settings.venue_name ?? ""}
+                onSave={(v) => void saveSetting("venue_name", v)}
+                saveLabel={t("common.save")}
+              />
+              <SettingField
+                label={t("admin.settings.venueAddress")}
+                initial={settings.venue_address ?? ""}
+                onSave={(v) => void saveSetting("venue_address", v)}
+                saveLabel={t("common.save")}
+              />
+              <SettingField
+                label={t("admin.settings.receiptFooter")}
+                initial={settings.receipt_footer ?? "NOŞ BOLSUN !"}
+                onSave={(v) => void saveSetting("receipt_footer", v)}
+                saveLabel={t("common.save")}
+              />
+              <SettingField
+                label={t("admin.settings.serviceFee")}
+                initial={settings.service_fee_percent ?? "10"}
+                onSave={(v) => void saveSetting("service_fee_percent", v)}
+                saveLabel={t("common.save")}
+              />
+              <SettingField
+                label={t("admin.settings.deliveryFee")}
+                initial={settings.delivery_fee_tmt ?? "3"}
+                onSave={(v) => void saveSetting("delivery_fee_tmt", v)}
+                saveLabel={t("common.save")}
+              />
+              <ReceiptLogoSettings
+                widthPercent={settings.receipt_logo_width_percent ?? "60"}
+                onSaveWidth={(v) => void saveSetting("receipt_logo_width_percent", v)}
+                onError={setError}
+                onReload={load}
+                actorUserId={actorId}
+                t={t}
+                saveLabel={t("common.save")}
+              />
+            </div>
+          </section>
+          <ReprintReasonsSettings
+            settings={settings}
+            actorUserId={actorId}
+            onError={setError}
+            onReload={load}
+          />
+        </>
       ) : (
         <p className="text-stone-500">{t("common.loading")}</p>
       )}

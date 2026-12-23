@@ -16,6 +16,8 @@ export type ReceiptPrintLabels = {
   grandTotal: string;
   eltipBerme: string;
   hyzmat: string;
+  arzanladys: string;
+  receiptNo: string;
   footer: string;
 };
 
@@ -37,6 +39,10 @@ export type ReceiptPrintPayload = {
   labels: ReceiptPrintLabels;
   servicePct: string;
   logo?: ReceiptPrintLogo;
+  /** Customer receipt number; absent on kitchen tickets and day summaries. */
+  receiptNo?: number;
+  /** Kitchen ticket: headed KITCHEN, items and quantities only, no money. */
+  kitchen?: boolean;
 };
 
 function escapeHtml(s: string): string {
@@ -69,6 +75,26 @@ function summaryRow(name: string, priceCol: string, totalTmt: number): string {
   </tr>`;
 }
 
+function kitchenItemsTable(p: ReceiptPrintPayload): string {
+  const rows = p.lines
+    .map(
+      (l) => `<tr>
+    <td class="col-name">${escapeHtml(l.productName.toUpperCase())}</td>
+    <td class="col-qty">${l.qty}</td>
+  </tr>`,
+    )
+    .join("");
+  return `<table class="items kitchen">
+    <thead>
+      <tr>
+        <th class="col-name">${escapeHtml(p.labels.colProduct)}</th>
+        <th class="col-qty">${escapeHtml(p.labels.colQty)}</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
 /** Thermal-friendly HTML for browser / system print. */
 export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
   const itemsBody = p.lines
@@ -94,6 +120,12 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     feeRows.push(summaryRow(p.labels.hyzmat, `${p.servicePct}%`, p.totals.serviceFeeTmt));
   }
 
+  const discountTmt = p.totals.discountTmt ?? 0;
+  if (discountTmt > 0) {
+    const pct = p.totals.discountPercent;
+    feeRows.push(summaryRow(p.labels.arzanladys, pct ? `${pct}%` : "", -discountTmt));
+  }
+
   const grandTotalRow = summaryRow(p.labels.grandTotal, "", p.totals.totalTmt);
 
   const bellikRow =
@@ -101,7 +133,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
       ? `<tr>${metaPair(p.labels.bellik, p.note)}<td colspan="2"></td></tr>`
       : "";
 
-  const logoBlock = p.logo
+  const logoBlock = p.logo && !p.kitchen
     ? `<div class="receipt-logo-wrap"><img class="receipt-logo" src="${p.logo.dataUrl}" alt="" style="width:${p.logo.widthPercent}%;height:auto" /></div>`
     : "";
 
@@ -112,6 +144,36 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
       ${metaPair(p.labels.musderi, customerValue)}
       ${metaPair(p.labels.sene, dateLabel)}
     </tr>`;
+
+  const receiptNoBlock =
+    p.receiptNo !== undefined
+      ? `<div class="center receipt-no">${escapeHtml(p.labels.receiptNo)} ${p.receiptNo}</div>`
+      : "";
+
+  const headerBlock = p.kitchen
+    ? `<div class="center venue kitchen-title">KITCHEN</div>`
+    : `<div class="center venue">${escapeHtml(p.venueName)}</div>
+  <div class="center address">${escapeHtml(p.venueAddress)}</div>${receiptNoBlock}`;
+
+  const itemsBlock = p.kitchen
+    ? kitchenItemsTable(p)
+    : `<table class="items">
+    <thead>
+      <tr>
+        <th class="col-name">${escapeHtml(p.labels.colProduct)}</th>
+        <th class="col-qty">${escapeHtml(p.labels.colQty)}</th>
+        <th class="col-price">${escapeHtml(p.labels.colPrice)}</th>
+        <th class="col-total">${escapeHtml(p.labels.colTotal)}</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${itemsBody}
+      ${feeRows.join("")}
+      ${grandTotalRow}
+    </tbody>
+  </table>
+
+  <div class="footer">${escapeHtml(p.labels.footer)}</div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -230,6 +292,24 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     font-size: 11px;
     padding-right: 1px;
   }
+  .receipt-no {
+    font-size: 14px;
+    font-weight: bold;
+    margin: 0 0 6px;
+  }
+  .kitchen-title {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  table.kitchen td.col-name,
+  table.kitchen th.col-name { width: 82%; }
+  table.kitchen td.col-qty,
+  table.kitchen th.col-qty { width: 18%; }
+  table.kitchen td {
+    font-size: 15px;
+    font-weight: bold;
+    padding: 2px 0;
+  }
   .footer {
     margin-top: 10px;
     text-align: center;
@@ -249,8 +329,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
 </head>
 <body>
   ${logoBlock}
-  <div class="center venue">${escapeHtml(p.venueName)}</div>
-  <div class="center address">${escapeHtml(p.venueAddress)}</div>
+  ${headerBlock}
 
   <table class="meta">
     <tr>
@@ -261,23 +340,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     ${bellikRow}
   </table>
 
-  <table class="items">
-    <thead>
-      <tr>
-        <th class="col-name">${escapeHtml(p.labels.colProduct)}</th>
-        <th class="col-qty">${escapeHtml(p.labels.colQty)}</th>
-        <th class="col-price">${escapeHtml(p.labels.colPrice)}</th>
-        <th class="col-total">${escapeHtml(p.labels.colTotal)}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${itemsBody}
-      ${feeRows.join("")}
-      ${grandTotalRow}
-    </tbody>
-  </table>
-
-  <div class="footer">${escapeHtml(p.labels.footer)}</div>
+  ${itemsBlock}
 </body>
 </html>`;
 }

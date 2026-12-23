@@ -2,6 +2,7 @@
 
 import { formatTmt } from "@/lib/format-money";
 import { formatBusinessDayRange } from "@/lib/business-day";
+import { orderTypeKey, type ReceiptReprintRow } from "@/lib/pos/receipt-reprint";
 
 export type DaySummaryData = {
   businessDayStart: string;
@@ -11,7 +12,9 @@ export type DaySummaryData = {
   products: { productName: string; qty: number; totalTmt: number }[];
   service: { count: number; totalTmt: number } | null;
   delivery: { count: number; totalTmt: number } | null;
+  discount: { count: number; totalTmt: number } | null;
   dayTotalTmt: number;
+  reprints: ReceiptReprintRow[];
 };
 
 type DaySummaryReceiptViewProps = {
@@ -65,11 +68,51 @@ export function DaySummaryReceiptView({ summary, t, locale }: DaySummaryReceiptV
             <dd className="font-medium text-stone-900">{formatTmt(summary.delivery.totalTmt)}</dd>
           </div>
         ) : null}
+        {summary.discount ? (
+          <div className="flex justify-between text-stone-600">
+            <dt>{t("pos.history.discountLine", { count: String(summary.discount.count) })}</dt>
+            <dd className="font-medium text-stone-900">−{formatTmt(summary.discount.totalTmt)}</dd>
+          </div>
+        ) : null}
         <div className="flex justify-between border-t border-stone-900 pt-2 text-base font-bold text-stone-900">
           <dt>{t("pos.history.dayTotal")}</dt>
           <dd>{formatTmt(summary.dayTotalTmt)}</dd>
         </div>
       </dl>
+
+      {summary.reprints.length > 0 ? (
+        <section className="mt-5 border-t border-stone-300 pt-3 text-left text-sm">
+          <h3 className="font-semibold text-stone-900">
+            {t("pos.reprint.summaryTitle", { count: String(summary.reprints.length) })}
+          </h3>
+          <ul className="mt-1">
+            {summary.reprints.map((r) => (
+              <li key={r.id} className="border-b border-stone-200 py-2">
+                <div className="flex justify-between gap-2 text-stone-900">
+                  <span>
+                    {r.receiptNo !== null ? (
+                      <strong>{t("pos.reprint.receiptNo", { no: String(r.receiptNo) })} · </strong>
+                    ) : null}
+                    {r.tableLabel ?? t(orderTypeKey(r.orderType))} ·{" "}
+                    {t("pos.reprint.printNo", { n: String(r.printNo) })}
+                  </span>
+                  <span className="shrink-0">{formatTmt(r.totalTmt)}</span>
+                </div>
+                <div className="break-words font-medium text-stone-900">{r.reason}</div>
+                <div className="text-xs text-stone-500">
+                  {new Date(r.printedAt).toLocaleString(locale, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  · {r.userName}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

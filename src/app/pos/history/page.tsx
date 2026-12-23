@@ -3,6 +3,11 @@
 import { PageHeader } from "@/components/PageHeader";
 import { DaySummaryReceiptView, type DaySummaryData } from "@/components/DaySummaryPrintView";
 import { OrderReceiptDialog } from "@/components/pos/OrderReceiptDialog";
+import {
+  filterByOrderType,
+  OrderTypeFilter,
+  type OrderTypeFilterValue,
+} from "@/components/pos/OrderTypeFilter";
 import { PosOrderListCard } from "@/components/pos/PosOrderListCard";
 import { PosOrderListGrid, PosOrderListGridItem } from "@/components/pos/PosOrderListGrid";
 import { usePosOrderListActions } from "@/components/pos/usePosOrderListActions";
@@ -25,6 +30,8 @@ export default function PosHistoryPage() {
   const t = useTranslations();
   const { locale } = useLocale();
   const [orders, setOrders] = useState<PosOrderListRow[]>([]);
+  const [typeFilter, setTypeFilter] = useState<OrderTypeFilterValue>("ALL");
+  const visibleOrders = filterByOrderType(orders, typeFilter);
   const [error, setError] = useState<string | null>(null);
   const [daySummary, setDaySummary] = useState<DaySummaryData | null>(null);
   const [summaryBusy, setSummaryBusy] = useState(false);
@@ -138,6 +145,7 @@ export default function PosHistoryPage() {
         deliveryFeeTmt: deliveryTotal,
         totalTmt: daySummary.dayTotalTmt,
         serviceFeeWaived: false,
+        discountTmt: daySummary.discount?.totalTmt ?? 0,
       },
       labels: {
         kassir: t("pos.receipt.print.kassir"),
@@ -152,6 +160,8 @@ export default function PosHistoryPage() {
         grandTotal: t("pos.receipt.print.grandTotal"),
         eltipBerme: t("pos.receipt.print.eltipBerme"),
         hyzmat: t("pos.receipt.print.hyzmat"),
+        arzanladys: t("pos.receipt.print.arzanladys"),
+        receiptNo: t("pos.receipt.print.receiptNo"),
         footer: settings.receipt_footer ?? t("pos.receipt.print.footer"),
       },
       servicePct: settings.service_fee_percent ?? "10",
@@ -217,8 +227,9 @@ export default function PosHistoryPage() {
       {error ? (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-800">{error}</p>
       ) : null}
+      <OrderTypeFilter orders={orders} value={typeFilter} onChange={setTypeFilter} />
       <PosOrderListGrid>
-        {orders.map((o) => (
+        {visibleOrders.map((o) => (
           <PosOrderListGridItem key={o.id}>
             <PosOrderListCard
               order={o}
@@ -236,8 +247,8 @@ export default function PosHistoryPage() {
           </PosOrderListGridItem>
         ))}
       </PosOrderListGrid>
-      {orders.length === 0 && !error ? (
-        <p className="text-lg text-stone-500">{t("pos.history.empty")}</p>
+      {visibleOrders.length === 0 && !error ? (
+        <p className="text-lg text-stone-500">{t(orders.length === 0 ? "pos.history.empty" : "pos.filter.empty")}</p>
       ) : null}
 
       <OrderReceiptDialog

@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Order" ADD COLUMN "discountType" TEXT;
+ALTER TABLE "Order" ADD COLUMN "discountValue" REAL NOT NULL DEFAULT 0;
+ALTER TABLE "Order" ADD COLUMN "discountTmt" REAL NOT NULL DEFAULT 0;

@@ -1,6 +1,12 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import {
+  REPRINT_REASON_PRESET_MAX_LENGTH,
+  REPRINT_REASONS_MAX_COUNT,
+  REPRINT_REASONS_SETTING,
+} from "../../../pos/reprint-reasons";
 import { audit } from "../audit";
+import { isActiveAdmin } from "../is-active-admin";
 import {
   clearReceiptLogo,
   parseReceiptLogoWidthPercent,
@@ -49,6 +55,9 @@ export async function handleSettingsChannel(
         })
         .safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (parsed.data.key === REPRINT_REASONS_SETTING) {
+        return { ok: false as const, error: "Use settings.setReprintReasons" };
+      }
       if (parsed.data.key === "receipt_logo_width_percent") {
         const n = Number.parseInt(parsed.data.value.trim(), 10);
         if (!Number.isFinite(n) || n < 10 || n > 100) {
@@ -65,6 +74,34 @@ export async function handleSettingsChannel(
         action: "settings.set",
         entity: "Setting",
         payload: { key: parsed.data.key },
+      });
+      return { ok: true as const };
+    }
+    case "settings.setReprintReasons": {
+      const parsed = z
+        .object({
+          reasons: z
+            .array(z.string().trim().min(1).max(REPRINT_REASON_PRESET_MAX_LENGTH))
+            .max(REPRINT_REASONS_MAX_COUNT),
+          actorUserId: z.string(),
+        })
+        .safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const { reasons, actorUserId } = parsed.data;
+      if (!(await isActiveAdmin(prisma, actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
+      const value = JSON.stringify(reasons);
+      await prisma.setting.upsert({
+        where: { key: REPRINT_REASONS_SETTING },
+        create: { key: REPRINT_REASONS_SETTING, value },
+        update: { value },
+      });
+      await audit(prisma, {
+        userId: actorUserId,
+        action: "settings.setReprintReasons",
+        entity: "Setting",
+        payload: { reasons },
       });
       return { ok: true as const };
     }

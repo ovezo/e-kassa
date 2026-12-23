@@ -209,6 +209,7 @@ export default function AdminOrderHistoryPage() {
         deliveryFeeTmt: deliveryTotal,
         totalTmt: daySummary.dayTotalTmt,
         serviceFeeWaived: false,
+        discountTmt: daySummary.discount?.totalTmt ?? 0,
       },
       labels: {
         kassir: t("pos.receipt.print.kassir"),
@@ -223,6 +224,8 @@ export default function AdminOrderHistoryPage() {
         grandTotal: t("pos.receipt.print.grandTotal"),
         eltipBerme: t("pos.receipt.print.eltipBerme"),
         hyzmat: t("pos.receipt.print.hyzmat"),
+        arzanladys: t("pos.receipt.print.arzanladys"),
+        receiptNo: t("pos.receipt.print.receiptNo"),
         footer: settings.receipt_footer ?? t("pos.receipt.print.footer"),
       },
       servicePct: settings.service_fee_percent ?? "10",

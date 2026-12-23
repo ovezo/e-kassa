@@ -24,6 +24,11 @@ enum OrderStatus {
   CLOSED
 }
 
+enum DiscountType {
+  PERCENT
+  AMOUNT
+}
+
 enum StockUnit {
   G
   ML
@@ -99,6 +104,10 @@ model Order {
   serviceFeeTmt      Float       @default(0)
   serviceFeeWaived   Boolean     @default(false)
   deliveryFeeTmt     Float       @default(0)
+  /** Null = no discount. discountValue is a percent or TMT; discountTmt is the resulting amount. */
+  discountType       DiscountType?
+  discountValue      Float       @default(0)
+  discountTmt        Float       @default(0)
   totalTmt           Float       @default(0)
   lines              OrderLine[]
 }
@@ -173,4 +182,18 @@ model AuditLog {
   entity    String?
   payload   String?
   createdAt DateTime @default(now())
+}
+
+/// Customer receipt number, one per order; reprints keep the number.
+/// No relation to Order, so a number is kept and never reused after the order is deleted.
+model Receipt {
+  no            Int       @id @default(autoincrement())
+  orderId       String    @unique
+  orderType     OrderType
+  tableLabel    String?
+  totalTmt      Float     @default(0)
+  /// 0 = number reserved, but nothing printed yet.
+  printCount    Int       @default(0)
+  lastPrintedAt DateTime?
+  createdAt     DateTime  @default(now())
 }

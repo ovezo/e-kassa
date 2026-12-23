@@ -16,7 +16,10 @@ type ReceiptModalProps = {
   onPrint?: () => void;
   /** OS print dialog (choose any printer). */
   onSystemPrint?: () => void;
+  /** Kitchen ticket (no prices). */
+  onKitchenPrint?: () => void;
   printBusy?: boolean;
+  printError?: string | null;
 };
 
 export function ReceiptModal({
@@ -27,7 +30,9 @@ export function ReceiptModal({
   onReset,
   onPrint,
   onSystemPrint,
+  onKitchenPrint,
   printBusy = false,
+  printError,
 }: ReceiptModalProps) {
   const t = useTranslations();
   const [portalReady, setPortalReady] = useState(false);
@@ -95,6 +100,9 @@ export function ReceiptModal({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
         {showPrintFooter ? (
           <div className="shrink-0 border-t border-stone-200 bg-white p-4">
+            {printError ? (
+              <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{printError}</p>
+            ) : null}
             <div className="flex gap-2">
               {onPrint ? (
                 <button
@@ -106,11 +114,22 @@ export function ReceiptModal({
                   {printBusy ? t("pos.order.receiptPrinting") : t("pos.order.receiptPrint")}
                 </button>
               ) : null}
+              {onKitchenPrint ? (
+                <button
+                  type="button"
+                  disabled={printBusy}
+                  onClick={onKitchenPrint}
+                  className="min-h-[52px] min-w-0 flex-1 touch-manipulation rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-base font-semibold text-amber-950 hover:bg-amber-100 active:scale-[0.99] disabled:opacity-50"
+                >
+                  {t("pos.order.receiptPrintKitchen")}
+                </button>
+              ) : null}
               {onSystemPrint ? (
                 <button
                   type="button"
+                  disabled={printBusy}
                   onClick={onSystemPrint}
-                  className="min-h-[52px] shrink-0 touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-semibold text-stone-900 hover:bg-stone-50 active:scale-[0.99]"
+                  className="min-h-[52px] shrink-0 touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-semibold text-stone-900 hover:bg-stone-50 active:scale-[0.99] disabled:opacity-50"
                 >
                   {t("pos.order.receiptPrintSystem")}
                 </button>
