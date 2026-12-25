@@ -197,3 +197,26 @@ model Receipt {
   lastPrintedAt DateTime?
   createdAt     DateTime  @default(now())
 }
+
+/// One row (id 1): remote sync state. The same table exists in the restaurant DB and the shared cloud DB.
+model SyncState {
+  id           Int       @id
+  /// True while sync itself writes rows, so the triggers don't record them as new changes.
+  applying     Boolean   @default(false)
+  /// The restaurant computer that owns the data.
+  deviceId     String
+  /// Identifies this pairing of restaurant DB and cloud DB.
+  linkId       String?
+  lastSyncedAt DateTime?
+}
+
+/// Rows changed since the last sync, written by triggers (src/lib/server/sync/triggers.ts).
+model SyncChange {
+  seq       Int    @id @default(autoincrement())
+  tableName String
+  rowKey    String
+  /// Unix ms.
+  changedAt BigInt
+
+  @@unique([tableName, rowKey])
+}

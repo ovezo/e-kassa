@@ -8,6 +8,8 @@ import { readSession, saveSession, type SessionUser } from "@/lib/session";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { NumberPad } from "@/components/NumberPad";
+import { PanelLogin } from "@/components/panel/PanelLogin";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { Role } from "@prisma/client";
 
 type Bootstrap = { needsSetup: boolean };
@@ -24,7 +26,9 @@ type UserRow = {
   active: boolean;
 };
 
-export default function LoginPage() {
+export default IS_CLOUD_PANEL ? PanelLogin : TillLoginPage;
+
+function TillLoginPage() {
   const router = useRouter();
   const t = useTranslations();
   const [users, setUsers] = useState<UserRow[]>([]);

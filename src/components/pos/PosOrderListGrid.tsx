@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export function PosOrderListGrid({ children }: { children: ReactNode }) {
   return (
-    <ul className="grid w-full auto-rows-fr gap-3 grid-cols-4">{children}</ul>
+    <ul className="grid w-full auto-rows-fr gap-3 grid-cols-1 sm:grid-cols-2 md:grid-cols-4">{children}</ul>
   );
 }
 

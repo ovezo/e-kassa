@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { OrderReceiptDialog } from "@/components/pos/OrderReceiptDialog";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
@@ -85,7 +86,7 @@ export default function AdminReceiptsPage() {
           onChange={(e) => setNumberInput(e.target.value.replace(/\D/g, ""))}
           placeholder={t("admin.receipts.number")}
           aria-label={t("admin.receipts.number")}
-          className="min-h-[44px] w-48 rounded-xl border border-stone-300 px-4 py-2 text-base outline-none focus:ring-2 focus:ring-stone-400"
+          className="min-h-[44px] w-48 rounded-xl max-sm:w-0 max-sm:flex-1 border border-stone-300 px-4 py-2 text-base outline-none focus:ring-2 focus:ring-stone-400"
         />
         <button type="submit" className={btnAction} disabled={loading}>
           {t("admin.receipts.find")}
@@ -113,7 +114,7 @@ export default function AdminReceiptsPage() {
         <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white shadow-sm">
           {receipts.map((r) => (
             <li key={r.no} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-              <span className="w-20 text-lg font-semibold tabular-nums text-stone-900">№ {r.no}</span>
+              <span className="text-lg sm:w-20 font-semibold tabular-nums text-stone-900">№ {r.no}</span>
               <div className="min-w-[180px] flex-1">
                 <div className="font-medium text-stone-900">
                   {r.tableLabel
@@ -128,12 +129,12 @@ export default function AdminReceiptsPage() {
                   · {t("admin.receipts.printCount", { count: String(r.printCount) })}
                 </div>
               </div>
-              <span className="font-semibold tabular-nums text-stone-900">{formatTmt(r.totalTmt)}</span>
+              <span className="font-semibold tabular-nums text-stone-900 max-sm:flex-1">{formatTmt(r.totalTmt)}</span>
               {r.orderDeleted ? (
                 <span className="text-sm text-stone-500">{t("admin.receipts.orderDeleted")}</span>
               ) : (
                 <button type="button" className={btnAction} onClick={() => setOpenOrderId(r.orderId)}>
-                  {t("pos.order.receiptPrint")}
+                  {t(IS_CLOUD_PANEL ? "panel.view" : "pos.order.receiptPrint")}
                 </button>
               )}
             </li>

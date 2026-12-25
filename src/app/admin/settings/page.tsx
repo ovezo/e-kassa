@@ -1,8 +1,10 @@
 "use client";
 
+import { RemoteSyncSettings } from "@/components/admin/RemoteSyncSettings";
 import { ReprintReasonsSettings } from "@/components/admin/ReprintReasonsSettings";
 import { PageHeader } from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { readImageFileForUpload } from "@/lib/image-file-upload";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
@@ -50,7 +52,7 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 md:space-y-8">
       <PageHeader title={t("admin.settings.title")} showBack={false} />
 
       {error ? (
@@ -59,7 +61,7 @@ export default function AdminSettingsPage() {
 
       {settings ? (
         <>
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <SettingField
                 label={t("admin.settings.venueName")}
@@ -91,15 +93,18 @@ export default function AdminSettingsPage() {
                 onSave={(v) => void saveSetting("delivery_fee_tmt", v)}
                 saveLabel={t("common.save")}
               />
-              <ReceiptLogoSettings
-                widthPercent={settings.receipt_logo_width_percent ?? "60"}
-                onSaveWidth={(v) => void saveSetting("receipt_logo_width_percent", v)}
-                onError={setError}
-                onReload={load}
-                actorUserId={actorId}
-                t={t}
-                saveLabel={t("common.save")}
-              />
+              {/* The logo is a file on the restaurant computer. */}
+              {IS_CLOUD_PANEL ? null : (
+                <ReceiptLogoSettings
+                  widthPercent={settings.receipt_logo_width_percent ?? "60"}
+                  onSaveWidth={(v) => void saveSetting("receipt_logo_width_percent", v)}
+                  onError={setError}
+                  onReload={load}
+                  actorUserId={actorId}
+                  t={t}
+                  saveLabel={t("common.save")}
+                />
+              )}
             </div>
           </section>
           <ReprintReasonsSettings
@@ -108,6 +113,7 @@ export default function AdminSettingsPage() {
             onError={setError}
             onReload={load}
           />
+          <RemoteSyncSettings actorUserId={actorId} />
         </>
       ) : (
         <p className="text-stone-500">{t("common.loading")}</p>
@@ -134,13 +140,17 @@ function SettingField({
   return (
     <div>
       <label className="text-sm font-medium text-stone-600">{label}</label>
-      <div className="mt-1 flex flex-wrap gap-2">
+      <div className="mt-1 flex items-end gap-2 sm:flex-wrap">
         <input
           className={input}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="button" className={btnPrimary} onClick={() => onSave(value)}>
+        <button
+          type="button"
+          className={`${btnPrimary} shrink-0 max-sm:min-h-[48px]`}
+          onClick={() => onSave(value)}
+        >
           {saveLabel}
         </button>
       </div>

@@ -7,6 +7,7 @@ import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { readSession } from "@/lib/session";
 import { StockMovementReason, type StockUnit } from "@prisma/client";
+import { ReduceStockModal } from "../ReduceStockModal";
 import {
   stockBtn,
   stockBtnPrimary,
@@ -28,10 +29,6 @@ type MovementRow = {
   createdAt: string;
   stockItem: { id: string; name: string; unit: StockUnit };
 };
-
-const REDUCE_REASONS = [StockMovementReason.SPOILED, StockMovementReason.CORRECTION] as const;
-
-type ReduceReason = (typeof REDUCE_REASONS)[number];
 
 function isPurchaseRow(m: MovementRow): boolean {
   return m.reason === StockMovementReason.PURCHASE && !m.orderLineId;
@@ -57,10 +54,7 @@ export function StockHistoryPage() {
   const [editUnitCost, setEditUnitCost] = useState("");
   const [editNote, setEditNote] = useState("");
 
-  const [reducing, setReducing] = useState<MovementRow | null>(null);
-  const [reduceQty, setReduceQty] = useState("");
-  const [reduceReason, setReduceReason] = useState<ReduceReason>(StockMovementReason.SPOILED);
-  const [reduceNote, setReduceNote] = useState("");
+  const [reducing, setReducing] = useState<StockItemRow | null>(null);
 
   const loadItems = useCallback(async () => {
     const list = await unikassaInvoke<StockItemRow[]>("stock.items.list", {});
@@ -119,18 +113,6 @@ export function StockHistoryPage() {
     setEditing(null);
   }
 
-  function openReduce(m: MovementRow) {
-    setReducing(m);
-    setReduceQty("");
-    setReduceReason(StockMovementReason.SPOILED);
-    setReduceNote("");
-    setError(null);
-  }
-
-  function closeReduce() {
-    setReducing(null);
-  }
-
   async function saveEdit(ev: FormEvent) {
     ev.preventDefault();
     if (!editing) return;
@@ -172,36 +154,6 @@ export function StockHistoryPage() {
     }
   }
 
-  async function saveReduce(ev: FormEvent) {
-    ev.preventDefault();
-    if (!reducing) return;
-    const quantity = Number(reduceQty);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError(t("admin.stock.errQty"));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await unikassaInvoke<{ ok: boolean; error?: string }>("stock.adjust", {
-        stockItemId: reducing.stockItemId,
-        quantity,
-        reason: reduceReason,
-        note: reduceNote.trim() || undefined,
-        actorUserId: actorId,
-      });
-      if (!res.ok) setError(res.error ?? t("admin.stock.errAdjust"));
-      else {
-        closeReduce();
-        await refresh();
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("admin.stock.errAdjust"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function deleteMovement(id: string) {
     if (!confirm(t("admin.stock.confirmDeleteMovement"))) return;
     setBusy(true);
@@ -220,7 +172,7 @@ export function StockHistoryPage() {
     }
   }
 
-  const modalOpen = editing != null || reducing != null;
+  const modalOpen = editing != null;
 
   return (
     <div className="space-y-6">
@@ -265,7 +217,9 @@ export function StockHistoryPage() {
                     <p className="text-stone-500">{breakdown}</p>
                   ) : null}
                   {m.unitCostTmt != null ? (
-                    <span className="ml-2 text-stone-500">@ {formatTmt(m.unitCostTmt)}</span>
+                    <span className={breakdown ? "text-stone-500" : "ml-2 text-stone-500"}>
+                      @ {formatTmt(m.unitCostTmt)}
+                    </span>
                   ) : null}
                   {m.note ? <p className="text-stone-500">{m.note}</p> : null}
                   <p className="text-xs text-stone-400">{new Date(m.createdAt).toLocaleString()}</p>
@@ -286,7 +240,9 @@ export function StockHistoryPage() {
                           type="button"
                           className={stockBtn}
                           disabled={busy}
-                          onClick={() => openReduce(m)}
+                          onClick={() =>
+                            setReducing(items.find((i) => i.id === m.stockItemId) ?? null)
+                          }
                         >
                           {t("admin.stock.reduce")}
                         </button>
@@ -315,14 +271,14 @@ export function StockHistoryPage() {
 
       {editing ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-purchase-title"
         >
           <form
             onSubmit={(ev) => void saveEdit(ev)}
-            className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-stone-200 bg-white p-4 shadow-xl sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="edit-purchase-title" className="text-lg font-semibold text-stone-900">
@@ -408,87 +364,14 @@ export function StockHistoryPage() {
       ) : null}
 
       {reducing ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reduce-stock-title"
-        >
-          <form
-            onSubmit={(ev) => void saveReduce(ev)}
-            className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 id="reduce-stock-title" className="text-lg font-semibold text-stone-900">
-              {t("admin.stock.reduceTitle")}
-            </h2>
-            <p className="mt-1 text-sm text-stone-600">{reducing.stockItem.name}</p>
-
-            {error ? (
-              <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>
-            ) : null}
-
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className="text-sm font-medium text-stone-600">
-                  {t("admin.stock.adjustQty")} ({unitLabel(reducing.stockItem.unit)})
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min={0.0001}
-                  required
-                  className={stockInputCompact}
-                  value={reduceQty}
-                  disabled={busy}
-                  onChange={(e) => setReduceQty(e.target.value)}
-                />
-              </div>
-              <div>
-                <span className="text-sm font-medium text-stone-600">
-                  {t("admin.stock.adjustReason")}
-                </span>
-                <div className="mt-2 flex gap-2" role="group" aria-label={t("admin.stock.adjustReason")}>
-                  {REDUCE_REASONS.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setReduceReason(r)}
-                      className={`min-h-[44px] flex-1 touch-manipulation rounded-xl px-4 py-2.5 text-sm font-medium transition ${
-                        reduceReason === r
-                          ? "bg-stone-900 text-white"
-                          : "border border-stone-300 bg-white text-stone-800 hover:bg-stone-50"
-                      }`}
-                    >
-                      {reasonLabel(r)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-stone-600">
-                  {t("admin.stock.noteOptional")}
-                </label>
-                <input
-                  className={stockInputCompact}
-                  value={reduceNote}
-                  disabled={busy}
-                  onChange={(e) => setReduceNote(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
-              <button type="button" className={stockBtn} disabled={busy} onClick={closeReduce}>
-                {t("common.cancel")}
-              </button>
-              <button type="submit" className={stockBtnPrimary} disabled={busy}>
-                {t("admin.stock.reduceSubmit")}
-              </button>
-            </div>
-          </form>
-        </div>
+        <ReduceStockModal
+          item={reducing}
+          onClose={() => setReducing(null)}
+          onDone={() => {
+            setReducing(null);
+            void refresh();
+          }}
+        />
       ) : null}
     </div>
   );

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { logPrint } from "../services/print-log";
 import { printReceiptHtml } from "../services/print-receipt";
+import { handleSyncChannel } from "../services/remote-sync";
 import { buildReceiptPrintHtml, type ReceiptPrintPayload } from "../../src/lib/pos/receipt-html";
 import { dispatchIpc } from "../../src/lib/server/ipc/index";
 
@@ -103,6 +104,10 @@ export function registerIpcHandlers(prisma: PrismaClient): void {
       });
       const html = buildReceiptPrintHtml(body.data as ReceiptPrintPayload);
       return printReceiptHtml(html, printerRow?.value);
+    }
+
+    if (parsed.data.channel.startsWith("sync.")) {
+      return handleSyncChannel(prisma, parsed.data.channel, parsed.data.payload);
     }
 
     return dispatchIpc(prisma, parsed.data.channel, parsed.data.payload);

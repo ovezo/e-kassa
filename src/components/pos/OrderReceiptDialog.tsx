@@ -7,6 +7,7 @@ import { OrderReceiptView } from "@/components/OrderReceiptView";
 import { ReceiptModal } from "@/components/ReceiptModal";
 import { ReprintReasonDialog } from "@/components/pos/ReprintReasonDialog";
 import { useOrderReceiptPrint } from "@/components/pos/useOrderReceiptPrint";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import type { PosOrderDetail } from "@/lib/pos/order-list-row";
 import {
@@ -108,7 +109,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
         }
         setSettings(cfg);
         setOrder(orderRes.order);
-        const editable = orderRes.order.status === OrderStatus.OPEN;
+        const editable = !IS_CLOUD_PANEL && orderRes.order.status === OrderStatus.OPEN;
         if (orderRes.order.lines.length > 0) {
           setPrintJob({
             allLines: receiptLinesForFull(orderRes.order.lines),

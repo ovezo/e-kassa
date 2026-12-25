@@ -4,16 +4,34 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { readSession, type SessionUser } from "@/lib/session";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
+import { fetchPanelStatus, panelLogout, type PanelStatus } from "@/lib/panel-api";
+import { readSession, saveSession, type SessionUser } from "@/lib/session";
+import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { PanelStatusBar } from "@/components/panel/PanelStatusBar";
+import { SyncButton } from "@/components/sync/SyncButton";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [panelStatus, setPanelStatus] = useState<PanelStatus | null>(null);
   const t = useTranslations();
 
   useEffect(() => {
+    if (IS_CLOUD_PANEL) {
+      // The sign-in lives in a cookie that outlasts the tab; ask the server who it is.
+      fetchPanelStatus().then(
+        (status) => {
+          saveSession(status.user);
+          setPanelStatus(status);
+          setUser(status.user);
+        },
+        () => router.replace("/login"),
+      );
+      return;
+    }
     const s = readSession();
     if (!s) {
       router.replace("/login");
@@ -34,77 +52,94 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
+  const exitAction = IS_CLOUD_PANEL ? (
+    <button
+      type="button"
+      onClick={() => void panelLogout().then(() => router.replace("/login"))}
+      className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 text-base font-medium text-amber-900 underline"
+    >
+      {t("pos.nav.logout")}
+    </button>
+  ) : (
+    <Link
+      href="/pos/open"
+      className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 text-base font-medium text-amber-900 underline"
+    >
+      {t("admin.backPos")}
+    </Link>
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-amber-100 bg-amber-50 px-4 py-3">
+      <header className="hidden flex-wrap items-center gap-3 border-b border-amber-100 bg-amber-50 px-4 py-3 md:flex">
         {/* <span className="text-lg font-semibold text-amber-950">{t("admin.brand")}</span> */}
-        <nav className="flex flex-wrap gap-2 text-base">
+        <nav className="flex flex-wrap text-base sm:gap-2">
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/dashboard"
           >
             {t("admin.nav.dashboard")}
           </Link>
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/order-history"
           >
             {t("admin.nav.orderHistory")}
           </Link>
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/receipts"
           >
             {t("admin.nav.receipts")}
           </Link>
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/users"
           >
             {t("admin.nav.users")}
           </Link>
           {/* <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/logs"
           >
             {t("admin.nav.logs")}
           </Link> */}
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/catalog"
           >
             {t("admin.nav.catalog")}
           </Link>
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/stock"
           >
             {t("admin.nav.stock")}
           </Link>
           <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/settings"
           >
             {t("admin.nav.settings")}
           </Link>
           {/* <Link
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 hover:bg-amber-100"
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/reports"
           >
             {t("admin.nav.reports")}
           </Link> */}
         </nav>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          <SyncButton />
           <LanguageSwitcher variant="amber" />
-          <Link
-            href="/pos/open"
-            className="min-h-[44px] touch-manipulation rounded-xl px-4 py-2.5 text-base font-medium text-amber-900 underline"
-          >
-            {t("admin.backPos")}
-          </Link>
+          {exitAction}
         </div>
       </header>
-      <main className="flex-1 bg-stone-50 p-4">{children}</main>
+      {panelStatus ? <PanelStatusBar initial={panelStatus} /> : null}
+      <main className="flex-1 bg-stone-50 p-4 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-4">
+        {children}
+      </main>
+      <AdminMobileNav exitAction={exitAction} />
     </div>
   );
 }

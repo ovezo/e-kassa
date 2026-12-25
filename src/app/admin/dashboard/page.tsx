@@ -35,9 +35,9 @@ const tabBtn =
   "min-h-[48px] touch-manipulation rounded-xl px-5 py-3 text-base font-medium";
 
 const cardCurrent =
-  "rounded-2xl border border-amber-200/80 bg-amber-50 p-6 shadow-sm";
+  "rounded-2xl border border-amber-200/80 bg-amber-50 p-4 shadow-sm sm:p-6";
 const cardPrevious =
-  "rounded-2xl border border-sky-200/80 bg-sky-50 p-6 shadow-sm";
+  "rounded-2xl border border-sky-200/80 bg-sky-50 p-4 shadow-sm sm:p-6";
 
 function formatUntilTime(iso: string, locale: string): string {
   return new Date(iso).toLocaleString(locale, {
@@ -176,7 +176,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 md:space-y-8">
       <PageHeader title={t("admin.dashboard.title")} showBack={false} />
 
       <div className="flex flex-wrap gap-2">
@@ -217,7 +217,7 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+          <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">
               {t("admin.dashboard.chartTitle")}
             </h2>

@@ -211,8 +211,8 @@ export function StockReceivePage() {
         onSubmit={addToDraft}
         className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
       >
-        <div className="flex flex-wrap items-end gap-3 lg:flex-nowrap">
-          <div className="min-w-[200px] flex-[2]">
+        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap lg:flex-nowrap">
+          <div className="col-span-2 min-w-[200px] sm:flex-[2]">
             <label className="text-sm font-medium text-stone-600">{t("admin.stock.colName")}</label>
             <StockItemCombobox
               items={items}
@@ -222,7 +222,7 @@ export function StockReceivePage() {
               disabled={busy}
             />
           </div>
-          <div className="w-16 shrink-0">
+          <div className="sm:w-16 sm:shrink-0">
             <label className="text-sm font-medium text-stone-600">{t("admin.stock.colUnit")}</label>
             {matchedItem ? (
               <p className={`${stockInputCompact} flex items-center bg-stone-50 text-stone-700`}>
@@ -243,7 +243,7 @@ export function StockReceivePage() {
               </select>
             )}
           </div>
-          <div className="w-24 shrink-0">
+          <div className="sm:w-24 sm:shrink-0">
             <label className="text-sm font-medium text-stone-600">
               {t("admin.stock.receivePerItem", { unit: unitLabel(unitForLabel) })}
             </label>
@@ -258,7 +258,7 @@ export function StockReceivePage() {
               onChange={(e) => setSizePerUnit(e.target.value)}
             />
           </div>
-          <div className="w-20 shrink-0">
+          <div className="sm:w-20 sm:shrink-0">
             <label className="text-sm font-medium text-stone-600">{t("admin.stock.receiveCount")}</label>
             <input
               type="number"
@@ -271,7 +271,7 @@ export function StockReceivePage() {
               onChange={(e) => setPackageCount(e.target.value)}
             />
           </div>
-          <div className="w-32 shrink-0">
+          <div className="sm:w-32 sm:shrink-0">
             <label className="text-sm font-medium text-stone-600">{t("admin.stock.receiveCostShort")}</label>
             <input
               type="number"
@@ -285,7 +285,7 @@ export function StockReceivePage() {
               onChange={(e) => setUnitCost(e.target.value)}
             />
           </div>
-          <div className="w-full max-w-[250px] shrink-0">
+          <div className="col-span-2 w-full sm:max-w-[250px] sm:shrink-0">
             <label className="text-sm font-medium text-stone-600">{t("admin.stock.noteOptional")}</label>
             <input
               className={stockInputCompact}
@@ -294,7 +294,7 @@ export function StockReceivePage() {
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
-          <button type="submit" className={`${stockBtn} shrink-0 self-end`} disabled={busy}>
+          <button type="submit" className={`${stockBtn} col-span-2 shrink-0 self-end`} disabled={busy}>
             {t("admin.stock.addToDraft")}
           </button>
         </div>
@@ -303,7 +303,28 @@ export function StockReceivePage() {
       {draft.length > 0 ? (
         <section className="space-y-4">
           <h2 className="text-lg font-semibold text-stone-800">{t("admin.stock.draftTitle")}</h2>
-          <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
+          <ul className="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white shadow-sm md:hidden">
+            {draft.map((line) => (
+              <li key={line.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="break-words font-medium text-stone-900">{line.name}</p>
+                  <p className="text-sm tabular-nums text-stone-600">
+                    {formatLineQty(line)} · {formatTmt(line.unitCostTmt)}
+                  </p>
+                  {line.note ? <p className="break-words text-sm text-stone-500">{line.note}</p> : null}
+                </div>
+                <button
+                  type="button"
+                  className={`${stockBtn} shrink-0`}
+                  disabled={busy}
+                  onClick={() => removeDraft(line.id)}
+                >
+                  {t("common.delete")}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm md:block">
             <table className="w-full min-w-[560px] text-left text-base">
               <thead className="border-b border-stone-200 bg-stone-50 text-sm font-medium text-stone-600">
                 <tr>
@@ -338,7 +359,7 @@ export function StockReceivePage() {
           </div>
           <button
             type="button"
-            className={stockBtnPrimary}
+            className={`${stockBtnPrimary} max-sm:w-full`}
             disabled={busy}
             onClick={() => void commitAll()}
           >

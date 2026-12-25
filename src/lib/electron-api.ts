@@ -1,7 +1,11 @@
+import { IS_CLOUD_PANEL } from "./cloud-panel";
+import { panelInvoke } from "./panel-api";
+
 /**
  * Call into the Electron main process (IPC). When `window.unikassa` is missing
  * (e.g. you opened the app in a normal browser during `next dev`), the same
  * channels are forwarded to `/api/ipc` so UI and DB logic stay in sync.
+ * The phone panel on Vercel uses `/api/panel` instead, which requires a sign-in.
  */
 export async function unikassaInvoke<T>(
   channel: string,
@@ -9,6 +13,10 @@ export async function unikassaInvoke<T>(
 ): Promise<T> {
   if (typeof window === "undefined") {
     throw new Error("unikassaInvoke must run in the browser.");
+  }
+
+  if (IS_CLOUD_PANEL) {
+    return panelInvoke<T>(channel, payload);
   }
 
   if (window.unikassa) {

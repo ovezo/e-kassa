@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { OrderStatus, OrderType } from "@prisma/client";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { formatOrderListDateTime } from "@/lib/format-datetime";
 import { formatTmt } from "@/lib/format-money";
 import { formatOrderCardItemsSummary } from "@/lib/pos/order-items-summary";
@@ -65,7 +66,7 @@ export function PosOrderListCard({
 
   return (
     <article className={`relative flex h-full min-h-[160px] w-full min-w-0 flex-col rounded-2xl border border-stone-200 shadow-sm transition-colors hover:border-amber-300 ${isOpen ? "bg-white" : "bg-gray-100"}`}>
-      {isOpen ? (
+      {isOpen && !IS_CLOUD_PANEL ? (
         <Link
           href={`/pos/order?id=${order.id}`}
           aria-label={orderAriaLabel}

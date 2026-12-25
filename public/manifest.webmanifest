@@ -1,0 +1,9 @@
+{
+  "name": "uniKassa",
+  "short_name": "uniKassa",
+  "start_url": "/admin/dashboard/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#fffbeb",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -22,7 +22,7 @@ const btn =
 const btnPrimary =
   "rounded-lg bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50";
 const input =
-  "mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-stone-400";
+  "mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-base outline-none sm:text-sm focus:ring-2 focus:ring-stone-400";
 
 export default function AdminUsersPage() {
   const actorId = readSession()?.id;
@@ -114,8 +114,39 @@ export default function AdminUsersPage() {
     }
   }
 
+  function userActions(u: UserRow) {
+    return (
+      <>
+        <button
+          type="button"
+          className={btn}
+          disabled={busy}
+          onClick={() => setChangingPasswordUser(u)}
+        >
+          Password
+        </button>
+        <button
+          type="button"
+          className={btn}
+          disabled={busy}
+          onClick={() => void toggleActive(u)}
+        >
+          {u.active ? "Deactivate" : "Activate"}
+        </button>
+        <button
+          type="button"
+          className={`${btn} border-red-200 text-red-800 hover:bg-red-50`}
+          disabled={busy}
+          onClick={() => void removeUser(u)}
+        >
+          Delete
+        </button>
+      </>
+    );
+  }
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 md:space-y-8">
       <PageHeader title="Users" backHref="/admin/dashboard" />
 
       {error ? (
@@ -124,7 +155,7 @@ export default function AdminUsersPage() {
         </p>
       ) : null}
 
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-lg font-medium text-stone-800">Add user</h2>
         <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={createUser}>
           <div>
@@ -196,7 +227,32 @@ export default function AdminUsersPage() {
         </form>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <ul className="space-y-3 md:hidden">
+        {users.map((u) => (
+          <li key={u.id} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="break-words font-medium text-stone-900">{u.displayName}</p>
+                <p className="break-words text-sm text-stone-600">
+                  {u.login} · {u.role}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                  u.active ? "bg-emerald-50 text-emerald-800" : "bg-stone-200 text-stone-600"
+                }`}
+              >
+                {u.active ? "Active" : "Inactive"}
+              </span>
+            </div>
+            <div className="mt-3 flex gap-2 [&>button]:min-h-[44px] [&>button]:flex-1 [&>button]:px-1">
+              {userActions(u)}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <section className="hidden overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm md:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase text-stone-600">
             <tr>
@@ -223,30 +279,7 @@ export default function AdminUsersPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right space-x-2">
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={busy}
-                    onClick={() => setChangingPasswordUser(u)}
-                  >
-                    Password
-                  </button>
-                  <button
-                    type="button"
-                    className={btn}
-                    disabled={busy}
-                    onClick={() => void toggleActive(u)}
-                  >
-                    {u.active ? "Deactivate" : "Activate"}
-                  </button>
-                  <button
-                    type="button"
-                    className={`${btn} border-red-200 text-red-800 hover:bg-red-50`}
-                    disabled={busy}
-                    onClick={() => void removeUser(u)}
-                  >
-                    Delete
-                  </button>
+                  {userActions(u)}
                 </td>
               </tr>
             ))}
@@ -268,8 +301,8 @@ export default function AdminUsersPage() {
       )}
 
       {showAddPasswordModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[95dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-6 text-center">
               <h2 className="text-xl font-semibold text-stone-800">Set Password</h2>
               <p className="mt-1 text-sm text-stone-500">For new user</p>

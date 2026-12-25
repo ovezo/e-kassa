@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
 type ReceiptModalProps = {
@@ -52,7 +53,8 @@ export function ReceiptModal({
 
   if (!open || !portalReady) return null;
 
-  const showPrintFooter = onPrint || onSystemPrint;
+  // The printer and the receipt numbers are in the restaurant.
+  const showPrintFooter = !IS_CLOUD_PANEL && (onPrint || onSystemPrint);
 
   return createPortal(
     <div

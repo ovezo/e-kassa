@@ -32,6 +32,8 @@ function isNextDevSession(): boolean {
   return !app.isPackaged && process.env.NODE_ENV === "development";
 }
 
+const DEV_START_TIMEOUT_MS = 10_000;
+
 let nextChild: ChildProcess | null = null;
 let nextProdBaseUrl: string | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -223,6 +225,19 @@ async function ensureRendererBaseUrl(): Promise<string> {
   return base;
 }
 
+/**
+ * `next dev` can rewrite a script while the window is reading it. That script then fails
+ * with a syntax error and the page stays on "Starting…". Loading it again gets past that.
+ */
+function reloadWhileStuckOnStart(win: BrowserWindow, startUrl: string, attemptsLeft = 3): void {
+  setTimeout(() => {
+    if (win.isDestroyed() || win.webContents.getURL() !== startUrl) return;
+    appendLog("Start page did not continue, reloading");
+    win.webContents.reloadIgnoringCache();
+    if (attemptsLeft > 1) reloadWhileStuckOnStart(win, startUrl, attemptsLeft - 1);
+  }, DEV_START_TIMEOUT_MS);
+}
+
 async function createMainWindow(): Promise<void> {
   appendLog("Creating main window");
 
@@ -266,6 +281,7 @@ async function createMainWindow(): Promise<void> {
   await win.loadURL(`${base}/`);
 
   if (isNextDevSession()) {
+    reloadWhileStuckOnStart(win, `${base}/`);
     win.webContents.openDevTools({ mode: "detach" });
   }
 }
@@ -353,6 +369,7 @@ app.whenReady().then(async () => {
 
   const { getPrisma, disconnectPrisma } = await import("./db/prisma");
   const { registerIpcHandlers } = await import("./ipc/register");
+  const { prepareRemoteSync } = await import("./services/remote-sync");
 
   let prisma;
   try {
@@ -366,6 +383,7 @@ app.whenReady().then(async () => {
     return;
   }
 
+  await prepareRemoteSync(prisma);
   registerIpcHandlers(prisma);
   appendLog("IPC registered, opening window");
   focusOrCreateMainWindow();

@@ -78,6 +78,34 @@ Runs **`next build`** (creates `.next/`) and compiles Electron to `dist-electron
 
 Running **Electron without** `NODE_ENV=development` (e.g. after a build) will **spawn `next start`** on a random loopback port and load the UI there — same routing model as in the browser.
 
+## Phone control (sync and remote panel)
+
+The restaurant keeps working on its own SQLite file, also without internet. A Turso (libSQL) database holds a shared copy:
+
+```
+Restaurant PC (Electron, SQLite)  <-- Sync button -->  Turso  <-->  Vercel (admin pages)  <-->  phone
+```
+
+- **Sync** ([`src/lib/server/sync`](src/lib/server/sync)): triggers note changed rows on both sides in `SyncChange`. Sync pulls the phone's changes, then pushes ours. If both sides changed a row, the later change wins. Stock balances are summed from movements, so both sides count. The first sync sends everything and creates the tables in Turso; later migrations are carried over too.
+- **Panel** ([`/api/panel`](src/app/api/panel/route.ts)): the same admin pages, built with `VERCEL=1`. Requires a sign-in; opening, closing and printing orders is refused there. Photos and the receipt logo are files on the restaurant PC and are not synced.
+- One Turso database belongs to one restaurant database. Use a separate one for testing.
+
+Setup:
+
+1. Create the database with the Turso CLI, **without** `--tursodb` (sync needs a libSQL database):
+
+   ```bash
+   turso db create e-kassa
+   turso db show e-kassa --url
+   turso db tokens create e-kassa
+   ```
+
+2. In the restaurant app: **Admin → Settings → Phone control**, enter the URL and token, then press **Sync**. They are stored encrypted in the app's data folder, not in the database.
+3. In the Vercel project, set `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `PANEL_PASSWORD` (at least 12 characters), then deploy.
+4. On the phone, sign in with an admin's login name and the **panel password** (not the till password).
+
+After a release that adds a migration, update the restaurant PC and press Sync before deploying the panel.
+
 ## Windows installer
 
 Build on a machine with **Node.js 20+** and npm. Run migrations once in the project before packaging:

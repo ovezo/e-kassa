@@ -34,6 +34,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode, type SVGProps } from "react";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { readSession } from "@/lib/session";
@@ -47,7 +48,7 @@ const btnPrimary =
 const input =
   "mt-1 w-full min-h-[48px] touch-manipulation rounded-xl border border-stone-300 px-4 py-3 text-base outline-none focus:ring-2 focus:ring-stone-400";
 const tabBtn =
-  "min-h-[48px] touch-manipulation rounded-xl px-5 py-3 text-base font-medium";
+  "min-h-[48px] touch-manipulation rounded-xl px-5 py-3 text-base font-medium max-sm:px-3";
 
 const MAX_PRODUCT_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -207,13 +208,13 @@ function GridCardActions({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex shrink-0 justify-center gap-2 border-t border-stone-100 px-3 py-2">
-      <button type="button" className={btn} disabled={busy} onClick={onEdit}>
+    <div className="flex shrink-0 justify-center gap-2 border-t border-stone-100 px-2 py-2 sm:px-3">
+      <button type="button" className={`${btn} max-sm:flex-1 max-sm:px-1`} disabled={busy} onClick={onEdit}>
         Edit
       </button>
       <button
         type="button"
-        className={`${btn} border-red-200 text-red-800`}
+        className={`${btn} border-red-200 text-red-800 max-sm:flex-1 max-sm:px-1`}
         disabled={busy}
         onClick={onDelete}
       >
@@ -380,7 +381,7 @@ function CatalogProductGrid({
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={productList.map((p) => p.id)} strategy={rectSortingStrategy}>
-        <ul className="grid grid-cols-5 gap-3">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
           {productList.map((p) => (
             <SortableProductItem
               key={p.id}
@@ -971,7 +972,7 @@ export function CatalogAdmin() {
 
       {tab === "products" ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 pb-3">
+          <div className="flex flex-col gap-3 border-b border-stone-200 pb-3 sm:flex-row sm:flex-wrap sm:items-center">
             {categoriesWithProducts.length > 0 ? (
               <div className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain">
                 <div className="flex w-max gap-1.5 pr-1">
@@ -1182,7 +1183,7 @@ export function CatalogAdmin() {
             ))}
           </select>
         </div>
-        <div>
+        <div className={IS_CLOUD_PANEL ? "hidden" : undefined}>
           <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
           {createProductImage ? (
             <p className="mt-1 text-sm text-amber-900">Image selected — will upload when you save.</p>
@@ -1295,7 +1296,7 @@ export function CatalogAdmin() {
               />
               Active in POS
             </label>
-            <div>
+            <div className={IS_CLOUD_PANEL ? "hidden" : undefined}>
               <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
               <div className="mt-1 flex flex-wrap items-center gap-3">
                 {editProduct.imageUrl &&

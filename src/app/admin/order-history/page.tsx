@@ -9,6 +9,7 @@ import { usePosOrderListActions } from "@/components/pos/usePosOrderListActions"
 import { ReceiptModal } from "@/components/ReceiptModal";
 import { useCallback, useEffect, useState } from "react";
 import { OrderStatus, OrderType } from "@prisma/client";
+import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import type { PosOrderListRow } from "@/lib/pos/order-list-row";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
@@ -265,16 +266,16 @@ export default function AdminOrderHistoryPage() {
     <div className="space-y-6">
       <PageHeader title={t("admin.orderHistory.title")} backHref="/admin/dashboard" />
 
-      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
         <h2 className="text-lg font-medium text-stone-800">{t("admin.orderHistory.filterTitle")}</h2>
         <div className="mt-4 flex flex-wrap items-end gap-2">
-          <div className="flex-1 min-w-[200px]">
+          <div className="min-w-[200px] flex-1 max-sm:basis-full">
             <label className="text-sm font-medium text-stone-600">
               {t("admin.orderHistory.startDate")}
             </label>
             <input
               type="datetime-local"
-              className={input + " mt-1 w-full cursor-pointer"}
+              className={input + " mt-1 w-full min-w-0 cursor-pointer max-sm:appearance-none"}
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               onClick={(e) => {
@@ -286,13 +287,13 @@ export default function AdminOrderHistoryPage() {
               }}
             />
           </div>
-          <div className="flex-1 min-w-[200px]">
+          <div className="min-w-[200px] flex-1 max-sm:basis-full">
             <label className="text-sm font-medium text-stone-600">
               {t("admin.orderHistory.endDate")}
             </label>
             <input
               type="datetime-local"
-              className={input + " mt-1 w-full cursor-pointer"}
+              className={input + " mt-1 w-full min-w-0 cursor-pointer max-sm:appearance-none"}
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               onClick={(e) => {
@@ -306,7 +307,7 @@ export default function AdminOrderHistoryPage() {
           </div>
           <button
             type="button"
-            className={btnAction}
+            className={`${btnAction} max-sm:flex-1`}
             onClick={() => void load()}
             disabled={loading}
           >
@@ -314,7 +315,7 @@ export default function AdminOrderHistoryPage() {
           </button>
           <button
             type="button"
-            className={btnAction}
+            className={`${btnAction} max-sm:flex-1`}
             disabled={summaryBusy || orders.length === 0}
             onClick={() => void openDaySummary()}
           >
@@ -337,8 +338,12 @@ export default function AdminOrderHistoryPage() {
               statusLabel={statusLabel(o)}
               t={t}
               onReceipt={() => openReceipt(o.id)}
-              onPayClose={o.status === OrderStatus.OPEN ? () => void payClose(o) : undefined}
-              onDelete={isAdmin ? () => void deleteOrder(o) : undefined}
+              onPayClose={
+                !IS_CLOUD_PANEL && o.status === OrderStatus.OPEN
+                  ? () => void payClose(o)
+                  : undefined
+              }
+              onDelete={!IS_CLOUD_PANEL && isAdmin ? () => void deleteOrder(o) : undefined}
               receiptBusy={receiptOrderId === o.id}
               payCloseBusy={payCloseBusyId === o.id}
               deleteBusy={deletingId === o.id}

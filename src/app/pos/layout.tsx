@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { clearSession, readSession, type SessionUser } from "@/lib/session";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import { SyncButton } from "@/components/sync/SyncButton";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
 export default function PosLayout({ children }: { children: ReactNode }) {
@@ -73,6 +74,7 @@ export default function PosLayout({ children }: { children: ReactNode }) {
             ) : null}
           </nav>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+            <SyncButton />
             <button
               type="button"
               onClick={() => setShowChangePassword(true)}

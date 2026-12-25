@@ -54,7 +54,7 @@ export function ReprintReasonsSettings({
   }
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 className="text-lg font-medium text-stone-800">{t("admin.settings.reprintReasons")}</h2>
       <p className="mt-1 text-sm text-stone-500">{t("admin.settings.reprintReasonsHint")}</p>
 
