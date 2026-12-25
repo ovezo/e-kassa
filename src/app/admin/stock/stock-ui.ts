@@ -9,6 +9,7 @@ export type StockItemRow = {
   lastSizePerUnit: number | null;
   lastPackageCount: number | null;
   lastReceiveNote: string | null;
+  lowStockThreshold: number | null;
   active: boolean;
 };
 

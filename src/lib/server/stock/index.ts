@@ -1,10 +1,13 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient, StockUnit } from "@prisma/client";
 import { StockMovementReason } from "@prisma/client";
+import { stockLevel } from "../../stock-level";
 
 export type StockWarning = {
   stockItemId: string;
   name: string;
+  unit: StockUnit;
   quantityOnHand: number;
+  lowStockThreshold: number | null;
 };
 
 type Tx = Prisma.TransactionClient;
@@ -81,15 +84,11 @@ export async function stockWarningsFromBalances(
   if (stockItemIds.length === 0) return [];
   const items = await prisma.stockItem.findMany({
     where: { id: { in: stockItemIds } },
-    select: { id: true, name: true, quantityOnHand: true },
+    select: { id: true, name: true, unit: true, quantityOnHand: true, lowStockThreshold: true },
   });
   return items
-    .filter((i) => i.quantityOnHand <= 0)
-    .map((i) => ({
-      stockItemId: i.id,
-      name: i.name,
-      quantityOnHand: i.quantityOnHand,
-    }));
+    .filter((i) => stockLevel(i) !== "ok")
+    .map(({ id, ...item }) => ({ stockItemId: id, ...item }));
 }
 
 export async function deductForSale(

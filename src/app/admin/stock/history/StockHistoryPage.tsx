@@ -7,6 +7,7 @@ import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { readSession } from "@/lib/session";
 import { StockMovementReason, type StockUnit } from "@prisma/client";
+import { notifyStockChanged } from "@/components/stock/use-stock-alerts";
 import { ReduceStockModal } from "../ReduceStockModal";
 import {
   stockBtn,
@@ -74,6 +75,7 @@ export function StockHistoryPage() {
     try {
       await loadItems();
       await loadMovements(historyFilterId || undefined);
+      notifyStockChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("admin.stock.errLoad"));
     }

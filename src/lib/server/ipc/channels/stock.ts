@@ -13,6 +13,9 @@ const adjustReasonSchema = z.enum([
   StockMovementReason.CORRECTION,
 ]);
 
+/** null switches the low-stock alert off, undefined leaves it as it is. */
+const lowStockThresholdSchema = z.number().positive().nullable().optional();
+
 const actorSchema = z.object({ actorUserId: z.string().optional() });
 
 export async function handleStockChannel(
@@ -65,6 +68,7 @@ export async function handleStockChannel(
           name: z.string().min(1).max(200).optional(),
           unit: stockUnitSchema.optional(),
           active: z.boolean().optional(),
+          lowStockThreshold: lowStockThresholdSchema,
           actorUserId: z.string().optional(),
         })
         .safeParse(payload);
@@ -94,6 +98,7 @@ export async function handleStockChannel(
           name: parsed.data.name?.trim(),
           unit: parsed.data.unit,
           active: parsed.data.active,
+          lowStockThreshold: parsed.data.lowStockThreshold,
         },
       });
       await audit(prisma, {
@@ -214,6 +219,7 @@ export async function handleStockChannel(
         packageCount: z.number().int().min(1),
         sizePerUnit: z.number().positive(),
         note: z.string().max(500).optional(),
+        lowStockThreshold: lowStockThresholdSchema,
       });
       const parsed = z
         .object({
@@ -268,8 +274,11 @@ export async function handleStockChannel(
             },
           });
 
-          const item = await tx.stockItem.findUnique({ where: { id: stockItemId } });
-          if (item) updated.push({ id: item.id, name: item.name });
+          const item = await tx.stockItem.update({
+            where: { id: stockItemId },
+            data: { lowStockThreshold: line.lowStockThreshold },
+          });
+          updated.push({ id: item.id, name: item.name });
         }
         return updated;
       });

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { fetchPanelStatus, panelLogout, type PanelStatus } from "@/lib/panel-api";
@@ -10,6 +10,9 @@ import { readSession, saveSession, type SessionUser } from "@/lib/session";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { PanelStatusBar } from "@/components/panel/PanelStatusBar";
+import { StockAlertBadge } from "@/components/stock/StockAlertBadge";
+import { StockAlertBanner } from "@/components/stock/StockAlertBanner";
+import { useStockAlerts } from "@/components/stock/use-stock-alerts";
 import { SyncButton } from "@/components/sync/SyncButton";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
@@ -18,6 +21,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [panelStatus, setPanelStatus] = useState<PanelStatus | null>(null);
   const t = useTranslations();
+  const page = usePathname()?.replace(/\/$/, "");
+  const stockAlerts = useStockAlerts(user !== null);
 
   useEffect(() => {
     if (IS_CLOUD_PANEL) {
@@ -115,6 +120,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             href="/admin/stock"
           >
             {t("admin.nav.stock")}
+            <StockAlertBadge items={stockAlerts} className="ml-1.5" />
           </Link>
           <Link
             className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
@@ -137,9 +143,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       </header>
       {panelStatus ? <PanelStatusBar initial={panelStatus} /> : null}
       <main className="flex-1 bg-stone-50 p-4 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-4">
+        {page === "/admin/dashboard" || page === "/admin/stock" ? (
+          <div className="space-y-2 empty:hidden [&:not(:empty)]:mb-4">
+            <StockAlertBanner items={stockAlerts} />
+          </div>
+        ) : null}
         {children}
       </main>
-      <AdminMobileNav exitAction={exitAction} />
+      <AdminMobileNav exitAction={exitAction} stockAlerts={stockAlerts} />
     </div>
   );
 }

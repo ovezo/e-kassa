@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import { notifyStockChanged } from "@/components/stock/use-stock-alerts";
+import { stockLevel } from "@/lib/stock-level";
 import { ReduceStockModal } from "./ReduceStockModal";
 import {
   stockBtnOutline,
@@ -13,6 +15,13 @@ import {
   type StockItemRow,
 } from "./stock-ui";
 import type { StockUnit } from "@prisma/client";
+
+const ROW_COLOR = { ok: "", low: "bg-orange-100", out: "bg-red-100" } as const;
+const ROW_HOVER = {
+  ok: "hover:bg-stone-50",
+  low: "hover:bg-orange-200",
+  out: "hover:bg-red-200",
+} as const;
 
 export function StockAdmin() {
   const t = useTranslations();
@@ -70,7 +79,7 @@ export function StockAdmin() {
       {items.length > 0 ? (
         <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm md:hidden">
           {items.map((item) => (
-            <li key={item.id} className={item.quantityOnHand <= 0 ? "bg-amber-50" : ""}>
+            <li key={item.id} className={ROW_COLOR[stockLevel(item)]}>
               <button
                 type="button"
                 className="block w-full touch-manipulation px-4 py-3 text-left active:bg-stone-100"
@@ -89,6 +98,11 @@ export function StockAdmin() {
                     {item.quantityOnHand} {unitLabel(item.unit)}
                   </span>
                 </span>
+                {item.lowStockThreshold != null ? (
+                  <span className="mt-0.5 block text-sm text-stone-500">
+                    {t("admin.stock.colAlert")}: {item.lowStockThreshold} {unitLabel(item.unit)}
+                  </span>
+                ) : null}
                 {item.lastUnitCostTmt != null ? (
                   <span className="mt-0.5 block text-sm text-stone-500">
                     {t("admin.stock.colLastCost")}: {formatTmt(item.lastUnitCostTmt)}
@@ -113,6 +127,7 @@ export function StockAdmin() {
             <tr>
               <th className="px-4 py-3">{t("admin.stock.colName")}</th>
               <th className="px-4 py-3">{t("admin.stock.colQty")}</th>
+              <th className="px-4 py-3">{t("admin.stock.colAlert")}</th>
               <th className="px-4 py-3">{t("admin.stock.colLastCost")}</th>
               <th className="px-4 py-3 max-w-[200px]">{t("admin.stock.noteOptional")}</th>
             </tr>
@@ -123,7 +138,7 @@ export function StockAdmin() {
                 key={item.id}
                 onClick={() => setReducing(item)}
                 className={`cursor-pointer border-b border-stone-100 ${
-                  item.quantityOnHand <= 0 ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-stone-50"
+                  `${ROW_COLOR[stockLevel(item)]} ${ROW_HOVER[stockLevel(item)]}`
                 }`}
               >
                 <td className="px-4 py-3 font-medium text-stone-900">
@@ -138,6 +153,11 @@ export function StockAdmin() {
                   ) : null}
                 </td>
                 <td className="px-4 py-3 tabular-nums">{item.quantityOnHand} {unitLabel(item.unit)}</td>
+                <td className="px-4 py-3 tabular-nums">
+                  {item.lowStockThreshold != null
+                    ? `${item.lowStockThreshold} ${unitLabel(item.unit)}`
+                    : "—"}
+                </td>
                 <td className="px-4 py-3 tabular-nums">
                   {item.lastUnitCostTmt != null ? formatTmt(item.lastUnitCostTmt) : "—"}
                 </td>
@@ -158,6 +178,7 @@ export function StockAdmin() {
           onDone={() => {
             setReducing(null);
             refresh();
+            notifyStockChanged();
           }}
         />
       ) : null}

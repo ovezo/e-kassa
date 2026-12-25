@@ -11,6 +11,7 @@ import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { readSession } from "@/lib/session";
+import { parseLowStockThreshold } from "@/lib/stock-level";
 import type { StockUnit } from "@prisma/client";
 import {
   stockBtn,
@@ -30,6 +31,7 @@ type DraftLine = {
   quantity: number;
   unitCostTmt: number;
   note: string | null;
+  lowStockThreshold: number | null;
 };
 
 export function StockReceivePage() {
@@ -48,6 +50,7 @@ export function StockReceivePage() {
   const [sizePerUnit, setSizePerUnit] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [note, setNote] = useState("");
+  const [alertAt, setAlertAt] = useState("");
 
   const loadItems = useCallback(async () => {
     const list = await unikassaInvoke<StockItemRow[]>("stock.items.list", {});
@@ -64,6 +67,9 @@ export function StockReceivePage() {
   );
 
   function applyReceiveDefaults(item: StockItemRow) {
+    // A line of this item that waits in the list may have changed the level already.
+    const pending = draft.findLast((l) => l.stockItemId === item.id);
+    setAlertAt(String((pending ?? item).lowStockThreshold ?? ""));
     if (item.lastUnitCostTmt != null) {
       setUnitCost(String(item.lastUnitCostTmt));
     }
@@ -106,6 +112,7 @@ export function StockReceivePage() {
     setSizePerUnit("");
     setUnitCost("");
     setNote("");
+    setAlertAt("");
   }
 
   function addToDraft(ev: FormEvent) {
@@ -134,6 +141,12 @@ export function StockReceivePage() {
       return;
     }
 
+    const lowStockThreshold = parseLowStockThreshold(alertAt);
+    if (lowStockThreshold === undefined) {
+      setError(t("admin.stock.errQty"));
+      return;
+    }
+
     const quantity = Math.round(count * perUnit * 10000) / 10000;
     const noteTrimmed = note.trim() || null;
 
@@ -144,6 +157,7 @@ export function StockReceivePage() {
       quantity,
       unitCostTmt,
       note: noteTrimmed,
+      lowStockThreshold,
     };
 
     const line: DraftLine = existing
@@ -182,6 +196,7 @@ export function StockReceivePage() {
           packageCount: l.packageCount,
           sizePerUnit: l.sizePerUnit,
           note: l.note ?? undefined,
+          lowStockThreshold: l.lowStockThreshold,
         })),
         actorUserId: actorId,
       });
@@ -283,6 +298,23 @@ export function StockReceivePage() {
               disabled={busy || !nameInput.trim()}
               placeholder={nameInput.trim() ? undefined : "—"}
               onChange={(e) => setUnitCost(e.target.value)}
+            />
+          </div>
+          <div className="col-span-2 sm:w-40 sm:shrink-0">
+            <label htmlFor="receive-alert-at" className="text-sm font-medium text-stone-600">
+              {t("admin.stock.alertAt", { unit: unitLabel(unitForLabel) })}
+            </label>
+            <input
+              id="receive-alert-at"
+              type="number"
+              inputMode="decimal"
+              step="any"
+              min={0}
+              className={stockInputCompact}
+              placeholder={t("admin.stock.alertOff")}
+              value={alertAt}
+              disabled={busy}
+              onChange={(e) => setAlertAt(e.target.value)}
             />
           </div>
           <div className="col-span-2 w-full sm:max-w-[250px] sm:shrink-0">

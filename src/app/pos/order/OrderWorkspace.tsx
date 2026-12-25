@@ -8,6 +8,7 @@ import { OrderReceiptView } from "@/components/OrderReceiptView";
 import { PageHeader } from "@/components/PageHeader";
 import { ReceiptModal } from "@/components/ReceiptModal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StockAlertBanner, type StockAlertItem } from "@/components/stock/StockAlertBanner";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import {
@@ -31,7 +32,6 @@ import {
 import { readSession } from "@/lib/session";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
-import { interpolate } from "@/lib/i18n/dictionary";
 
 const btn =
   "min-h-[44px] touch-manipulation rounded-xl border border-stone-300 bg-white px-3 py-2 text-base font-medium text-stone-800 hover:bg-stone-50 active:scale-[0.99] disabled:opacity-50";
@@ -82,12 +82,6 @@ type ProductRow = {
   active: boolean;
   sortOrder: number;
   imageUrl: string | null;
-};
-
-type StockWarning = {
-  stockItemId: string;
-  name: string;
-  quantityOnHand: number;
 };
 
 function ProductMenuImage({ src }: { src: string }) {
@@ -171,7 +165,7 @@ export function OrderWorkspace() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [stockWarning, setStockWarning] = useState<string | null>(null);
+  const [stockWarnings, setStockWarnings] = useState<StockAlertItem[]>([]);
   const [venueName, setVenueName] = useState("Coffee Shop");
   const [printJob, setPrintJob] = useState<{
     allLines: ReceiptLine[];
@@ -388,44 +382,30 @@ export function OrderWorkspace() {
     }
   }
 
-  function showStockWarnings(warnings: StockWarning[] | undefined) {
-    if (!warnings?.length) {
-      setStockWarning(null);
-      return;
-    }
-    const lines = warnings.map((w) =>
-      interpolate(t("pos.stock.warningItem"), {
-        name: w.name,
-        qty: String(w.quantityOnHand),
-      }),
-    );
-    setStockWarning(`${t("pos.stock.warningTitle")}: ${lines.join("; ")}`);
-  }
-
   async function addProduct(productId: string) {
     if (!session) return;
     setBusy(true);
     setError(null);
-    setStockWarning(null);
+    setStockWarnings([]);
     try {
       if (order) {
         if (!canAddFromMenu) return;
         const res = await unikassaInvoke<{
           ok: boolean;
           order?: OrderDetail;
-          stockWarnings?: StockWarning[];
+          stockWarnings?: StockAlertItem[];
           error?: string;
         }>("orders.addLine", { orderId: order.id, productId, qty: 1, actorUserId: session.id });
         if (!res.ok || !res.order) setError(res.error ?? "Could not add item");
         else {
           setOrder(res.order);
-          showStockWarnings(res.stockWarnings);
+          setStockWarnings(res.stockWarnings ?? []);
         }
       } else if (pendingOrderContext) {
         const res = await unikassaInvoke<{
           ok: boolean;
           order?: OrderDetail;
-          stockWarnings?: StockWarning[];
+          stockWarnings?: StockAlertItem[];
           error?: string;
         }>("orders.createWithLine", {
           type: pendingOrderContext.type,
@@ -440,7 +420,7 @@ export function OrderWorkspace() {
         }
         setOrder(res.order);
         setPendingOrderContext(null);
-        showStockWarnings(res.stockWarnings);
+        setStockWarnings(res.stockWarnings ?? []);
         window.history.replaceState(
           null,
           "",
@@ -458,18 +438,18 @@ export function OrderWorkspace() {
     if (!order || !session || !orderIsOpen) return;
     setBusy(true);
     setError(null);
-    setStockWarning(null);
+    setStockWarnings([]);
     try {
       const res = await unikassaInvoke<{
         ok: boolean;
         order?: OrderDetail;
-        stockWarnings?: StockWarning[];
+        stockWarnings?: StockAlertItem[];
         error?: string;
       }>("orders.updateLineQty", { orderId: order.id, lineId, qty, actorUserId: session.id });
       if (!res.ok || !res.order) setError(res.error ?? "Update failed");
       else {
         setOrder(res.order);
-        showStockWarnings(res.stockWarnings);
+        setStockWarnings(res.stockWarnings ?? []);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed");
@@ -664,11 +644,7 @@ export function OrderWorkspace() {
       {error ? (
         <p className="shrink-0 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-950 print:hidden">{error}</p>
       ) : null}
-      {stockWarning ? (
-        <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-950 print:hidden">
-          {stockWarning}
-        </p>
-      ) : null}
+      <StockAlertBanner items={stockWarnings} />
 
       <div className="flex min-h-0 flex-1 flex-row gap-0 overflow-hidden rounded-2xl border border-stone-200 bg-stone-50/50 print:hidden">
         <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-r border-stone-200 p-4 sm:p-5">

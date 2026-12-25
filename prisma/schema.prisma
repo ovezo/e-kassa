@@ -135,6 +135,8 @@ model StockItem {
   lastSizePerUnit   Float?
   lastPackageCount  Int?
   lastReceiveNote   String?
+  /// Alert when quantityOnHand is at or below this; null = no low-stock alert.
+  lowStockThreshold Float?
   active            Boolean             @default(true)
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt

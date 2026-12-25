@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { StockAlertBadge } from "@/components/stock/StockAlertBadge";
+import type { StockAlertItem } from "@/components/stock/StockAlertBanner";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
 type NavItem = { href: string; labelKey: string; icon: ReactNode };
@@ -60,7 +62,13 @@ function TabIcon({ children }: { children: ReactNode }) {
 }
 
 /** Bottom tab bar of the admin pages on phones. Wider screens have the links in the header. */
-export function AdminMobileNav({ exitAction }: { exitAction: ReactNode }) {
+export function AdminMobileNav({
+  exitAction,
+  stockAlerts,
+}: {
+  exitAction: ReactNode;
+  stockAlerts: StockAlertItem[];
+}) {
   const t = useTranslations();
   const pathname = usePathname() ?? "";
   const [moreOpen, setMoreOpen] = useState(false);
@@ -116,7 +124,12 @@ export function AdminMobileNav({ exitAction }: { exitAction: ReactNode }) {
                   aria-current={active ? "page" : undefined}
                   className={`${tab} ${active ? tabActive : tabIdle}`}
                 >
-                  <TabIcon>{item.icon}</TabIcon>
+                  <span className="relative">
+                    <TabIcon>{item.icon}</TabIcon>
+                    {item.href === "/admin/stock" ? (
+                      <StockAlertBadge items={stockAlerts} className="absolute -right-3 -top-1" />
+                    ) : null}
+                  </span>
                   <span className="max-w-full truncate">{t(item.labelKey)}</span>
                 </Link>
               </li>
