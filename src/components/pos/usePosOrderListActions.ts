@@ -13,7 +13,6 @@ export function usePosOrderListActions(onOrdersChange: () => void | Promise<void
   const session = readSession();
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
   const [payCloseBusyId, setPayCloseBusyId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const openReceipt = useCallback((orderId: string) => {
     setReceiptOrderId(orderId);
@@ -48,36 +47,6 @@ export function usePosOrderListActions(onOrdersChange: () => void | Promise<void
     [session, t, onOrdersChange],
   );
 
-  const deleteOrder = useCallback(
-    async (order: PosOrderListRow) => {
-      if (!session || session.role !== "ADMIN") return;
-      const total = formatTmt(order.totalTmt);
-      const message =
-        order.status === OrderStatus.OPEN
-          ? t("pos.history.deleteConfirmOpen", { total })
-          : t("pos.history.deleteConfirm", { total });
-      if (!confirm(message)) return;
-
-      setDeletingId(order.id);
-      try {
-        const res = await unikassaInvoke<{ ok: boolean; error?: string }>("orders.delete", {
-          orderId: order.id,
-          actorUserId: session.id,
-        });
-        if (!res.ok) {
-          alert(res.error ?? t("pos.history.deleteFailed"));
-          return;
-        }
-        await onOrdersChange();
-      } catch (e) {
-        alert(e instanceof Error ? e.message : t("pos.history.deleteFailed"));
-      } finally {
-        setDeletingId(null);
-      }
-    },
-    [session, t, onOrdersChange],
-  );
-
   const notifyReceiptOrderUpdated = useCallback(() => {
     void onOrdersChange();
   }, [onOrdersChange]);
@@ -90,8 +59,6 @@ export function usePosOrderListActions(onOrdersChange: () => void | Promise<void
     onReceiptOrderUpdated: notifyReceiptOrderUpdated,
     payClose,
     payCloseBusyId,
-    deleteOrder,
-    deletingId,
     isAdmin: session?.role === "ADMIN",
   };
 }

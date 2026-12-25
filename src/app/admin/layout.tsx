@@ -8,6 +8,7 @@ import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { fetchPanelStatus, panelLogout, type PanelStatus } from "@/lib/panel-api";
 import { readSession, saveSession, type SessionUser } from "@/lib/session";
 import { AdminMobileNav } from "@/components/admin/AdminMobileNav";
+import { usePrintedReductions } from "@/components/alerts/use-printed-reductions";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { PanelStatusBar } from "@/components/panel/PanelStatusBar";
 import { StockAlertBadge } from "@/components/stock/StockAlertBadge";
@@ -16,6 +17,9 @@ import { useStockAlerts } from "@/components/stock/use-stock-alerts";
 import { SyncButton } from "@/components/sync/SyncButton";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
+const reductionBadge =
+  "inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold tabular-nums text-white";
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -23,6 +27,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const page = usePathname()?.replace(/\/$/, "");
   const stockAlerts = useStockAlerts(user !== null);
+  const { rows: reductions } = usePrintedReductions(user?.id ?? null);
 
   useEffect(() => {
     if (IS_CLOUD_PANEL) {
@@ -84,6 +89,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             href="/admin/dashboard"
           >
             {t("admin.nav.dashboard")}
+            {reductions.length > 0 ? (
+              <span className={`ml-1.5 ${reductionBadge}`}>{reductions.length}</span>
+            ) : null}
           </Link>
           <Link
             className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
@@ -96,6 +104,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             href="/admin/receipts"
           >
             {t("admin.nav.receipts")}
+          </Link>
+          <Link
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
+            href="/admin/cashiers"
+          >
+            {t("admin.nav.cashiers")}
           </Link>
           <Link
             className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
@@ -143,14 +157,14 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       </header>
       {panelStatus ? <PanelStatusBar initial={panelStatus} /> : null}
       <main className="flex-1 bg-stone-50 p-4 pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-4">
-        {page === "/admin/dashboard" || page === "/admin/stock" ? (
+        {page === "/admin/stock" ? (
           <div className="space-y-2 empty:hidden [&:not(:empty)]:mb-4">
             <StockAlertBanner items={stockAlerts} />
           </div>
         ) : null}
         {children}
       </main>
-      <AdminMobileNav exitAction={exitAction} stockAlerts={stockAlerts} />
+      <AdminMobileNav exitAction={exitAction} stockAlerts={stockAlerts} reductionCount={reductions.length} />
     </div>
   );
 }

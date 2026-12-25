@@ -2,8 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import type { PrintedReceiptRow, ReceiptReprintRow } from "../../pos/receipt-reprint";
 import { audit } from "./audit";
 
-const PRINT_ACTION = "orders.receipt_print";
-const REPRINT_ACTION = "orders.receipt_reprint";
+export const PRINT_ACTION = "orders.receipt_print";
+export const REPRINT_ACTION = "orders.receipt_reprint";
 const RECEIPTS_PAGE_SIZE = 50;
 
 type ReprintPayload = {
@@ -14,6 +14,20 @@ type ReprintPayload = {
   tableLabel?: string | null;
   totalTmt?: number;
 };
+
+export type PrintedLine = { productId: string | null; productName: string; qty: number };
+
+/** What a print of these lines shows, read from the order rather than sent by the caller. */
+export async function printedLines(
+  prisma: PrismaClient,
+  orderId: string,
+  lineIds: string[],
+): Promise<PrintedLine[]> {
+  return prisma.orderLine.findMany({
+    where: { orderId, id: { in: lineIds } },
+    select: { productId: true, productName: true, qty: true },
+  });
+}
 
 /** Gives the order its receipt number (kept on reprints) before it goes on paper. */
 export async function prepareReceiptPrint(
@@ -42,6 +56,7 @@ export async function recordReceiptPrint(
     actorUserId: string;
     method: "direct" | "system";
     totalTmt: number;
+    lineIds: string[];
     reason?: string;
   },
 ): Promise<{ ok: true; printNo: number } | { ok: false; error: string }> {
@@ -76,6 +91,7 @@ export async function recordReceiptPrint(
       orderType: receipt.orderType,
       tableLabel: receipt.tableLabel,
       totalTmt: input.totalTmt,
+      lines: await printedLines(prisma, input.orderId, input.lineIds),
     },
   });
   return { ok: true, printNo: updated.printCount };

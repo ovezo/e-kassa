@@ -24,6 +24,7 @@ import {
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { DELIVERY_FEE_STEP_TMT } from "@/lib/pos/delivery-fee";
 import type { DiscountType } from "@/lib/pos/discount";
+import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 import { OrderType } from "@prisma/client";
 
@@ -60,7 +61,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
   } = useOrderReceiptPrint(orderId, buildPrintPayload);
   const [discountBusy, setDiscountBusy] = useState(false);
 
-  const venueName = settings?.venue_name ?? "Coffee Shop";
+  const venueName = settings?.venue_name ?? DEFAULT_VENUE_NAME;
   const servicePct = settings?.service_fee_percent ?? "10";
   const orderTypeLabel = useCallback(
     (type: OrderType) => {

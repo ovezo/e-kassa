@@ -5,6 +5,7 @@ import {
   REPRINT_REASONS_MAX_COUNT,
   REPRINT_REASONS_SETTING,
 } from "../../../pos/reprint-reasons";
+import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
 import { isActiveAdmin } from "../is-active-admin";
 import {
@@ -17,7 +18,7 @@ import {
 const DEFAULTS: Record<string, string> = {
   service_fee_percent: "10",
   delivery_fee_tmt: "3",
-  venue_name: "uniKassa",
+  venue_name: DEFAULT_VENUE_NAME,
   venue_address: "",
   receipt_footer: "NOŞ BOLSUN !",
   receipt_logo_width_percent: "60",

@@ -78,6 +78,7 @@ export function useOrderReceiptPrint(
           actorUserId: session.id,
           method,
           totalTmt: payload.totals.totalTmt,
+          lineIds: payload.lines.map((l) => l.id),
           reason,
         },
       );
@@ -87,12 +88,23 @@ export function useOrderReceiptPrint(
 
   function printKitchen() {
     return run(async (payload) => {
+      const session = readSession();
+      if (!orderId || !session) return;
       const ticket: ReceiptPrintPayload = { ...payload, kitchen: true };
       const res = await printReceiptSilent(ticket);
-      if (res.ok) return;
-      // No thermal printer: let the user pick one, as the System button does.
-      const fallback = printReceiptSystemDialog(ticket);
-      if (!fallback.ok) setPrintError(fallback.error);
+      if (!res.ok) {
+        // No thermal printer: let the user pick one, as the System button does.
+        const fallback = printReceiptSystemDialog(ticket);
+        if (!fallback.ok) {
+          setPrintError(fallback.error);
+          return;
+        }
+      }
+      const saved = await unikassaInvoke<{ ok: boolean; error?: string }>(
+        "orders.recordKitchenPrint",
+        { orderId, actorUserId: session.id, lineIds: payload.lines.map((l) => l.id) },
+      );
+      if (!saved.ok) setPrintError(`${t("pos.kitchen.saveFailed")} ${saved.error ?? ""}`);
     });
   }
 

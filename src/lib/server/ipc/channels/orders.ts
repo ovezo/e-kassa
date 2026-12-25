@@ -9,8 +9,15 @@ import {
 } from "../../../pos/delivery-fee";
 import { calcDiscountTmt, isValidDiscount } from "../../../pos/discount";
 import { REPRINT_REASON_MAX_LENGTH } from "../../../pos/receipt-reprint";
+import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
 import { isActiveAdmin } from "../is-active-admin";
+import {
+  listPrintedReductions,
+  noteReductionAfterPrint,
+  recordKitchenPrint,
+  reviewPrintedReduction,
+} from "../printed-reductions";
 import {
   listPrintedReceipts,
   listReceiptReprints,
@@ -150,10 +157,17 @@ const recordReceiptPrintSchema = z.object({
   actorUserId: z.string(),
   method: z.enum(["direct", "system"]),
   totalTmt: z.number(),
+  lineIds: z.array(z.string()),
   reason: z.string().trim().max(REPRINT_REASON_MAX_LENGTH).optional(),
 });
 
-const deleteOrderSchema = z.object({
+const recordKitchenPrintSchema = z.object({
+  orderId: z.string(),
+  actorUserId: z.string(),
+  lineIds: z.array(z.string()).min(1),
+});
+
+const reviewPrintedReductionSchema = z.object({
   orderId: z.string(),
   actorUserId: z.string(),
 });
@@ -443,7 +457,7 @@ export async function handleOrdersChannel(
         summary: {
           businessDayStart: startDate.toISOString(),
           businessDayEnd: endDate.toISOString(),
-          venueName: venueRow?.value ?? "Coffee Shop",
+          venueName: venueRow?.value ?? DEFAULT_VENUE_NAME,
           orderCount: orders.length,
           products,
           service:
@@ -521,7 +535,7 @@ export async function handleOrdersChannel(
         summary: {
           businessDayStart: start.toISOString(),
           businessDayEnd: end.toISOString(),
-          venueName: venueRow?.value ?? "Coffee Shop",
+          venueName: venueRow?.value ?? DEFAULT_VENUE_NAME,
           orderCount: orders.length,
           products,
           service:
@@ -646,7 +660,14 @@ export async function handleOrdersChannel(
         userId: actorUserId,
         action: "orders.update_line_qty",
         entity: "OrderLine",
-        payload: { orderId, lineId, qty },
+        payload: { orderId, lineId, productName: line.productName, oldQty, qty },
+      });
+      await noteReductionAfterPrint(prisma, {
+        orderId,
+        line,
+        fromQty: oldQty,
+        toQty: qty,
+        actorUserId,
       });
       const updated = await prisma.order.findUnique({
         where: { id: orderId },
@@ -679,7 +700,14 @@ export async function handleOrdersChannel(
         userId: actorUserId,
         action: "orders.remove_line",
         entity: "OrderLine",
-        payload: { orderId, lineId },
+        payload: { orderId, lineId, productName: line.productName, qty: line.qty },
+      });
+      await noteReductionAfterPrint(prisma, {
+        orderId,
+        line,
+        fromQty: line.qty,
+        toQty: 0,
+        actorUserId,
       });
       const updated = await prisma.order.findUnique({
         where: { id: orderId },
@@ -813,6 +841,31 @@ export async function handleOrdersChannel(
       return recordReceiptPrint(prisma, parsed.data);
     }
 
+    case "orders.recordKitchenPrint": {
+      const parsed = recordKitchenPrintSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      return recordKitchenPrint(prisma, parsed.data);
+    }
+
+    case "orders.listPrintedReductions": {
+      const parsed = daySummarySchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
+      return { ok: true as const, rows: await listPrintedReductions(prisma) };
+    }
+
+    case "orders.reviewPrintedReduction": {
+      const parsed = reviewPrintedReductionSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
+        return { ok: false as const, error: "Forbidden" };
+      }
+      await reviewPrintedReduction(prisma, parsed.data);
+      return { ok: true as const };
+    }
+
     case "orders.close": {
       const parsed = closeSchema.safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
@@ -871,40 +924,6 @@ export async function handleOrdersChannel(
         payload: { orderId },
       });
       return { ok: true as const, discarded: true as const };
-    }
-
-    case "orders.delete": {
-      const parsed = deleteOrderSchema.safeParse(payload);
-      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
-      const { orderId, actorUserId } = parsed.data;
-
-      const user = await prisma.user.findUnique({ where: { id: actorUserId } });
-      if (!user?.active) return { ok: false as const, error: "Invalid user" };
-
-      const { start, end } = getBusinessDayRange();
-      const order = await prisma.order.findFirst({
-        where: { id: orderId, openedAt: { gte: start, lt: end } },
-        include: { lines: { select: { id: true } } },
-      });
-      if (!order) {
-        return { ok: false as const, error: "Order not found or not in today's list" };
-      }
-
-      await audit(prisma, {
-        userId: actorUserId,
-        action: "orders.delete",
-        entity: "Order",
-        payload: {
-          orderId,
-          status: order.status,
-          type: order.type,
-          totalTmt: order.totalTmt,
-          lineCount: order.lines.length,
-        },
-      });
-
-      await prisma.order.delete({ where: { id: orderId } });
-      return { ok: true as const };
     }
 
     default:

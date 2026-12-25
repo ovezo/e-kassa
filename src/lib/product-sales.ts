@@ -1,44 +1,38 @@
 export type ProductSaleRow = {
+  key: string;
   productName: string;
   qty: number;
   revenueTmt: number;
-};
-
-export type ProductChartRow = {
-  productName: string;
-  currentQty: number;
-  currentRevenueTmt: number;
   previousQty: number;
-  previousRevenueTmt: number;
 };
 
-export const TOP_PRODUCTS_CHART_SIZE = 20;
+type SoldLine = {
+  productId: string | null;
+  productName: string;
+  qty: number;
+  lineTotalTmt: number;
+};
 
-export function buildProductChartRows(
-  currentSales: ProductSaleRow[],
-  previousSales: ProductSaleRow[],
-  limit = TOP_PRODUCTS_CHART_SIZE,
-): ProductChartRow[] {
-  const previousByName = new Map(
-    previousSales.map((p) => [p.productName, { qty: p.qty, revenueTmt: p.revenueTmt }]),
+/** Best sellers by revenue first; products sold only in the earlier period come last, with 0. */
+export function buildProductSales(current: SoldLine[], previous: SoldLine[]): ProductSaleRow[] {
+  const rows = new Map<string, ProductSaleRow>();
+  const rowFor = (line: SoldLine) => {
+    const key = line.productId ?? line.productName;
+    let row = rows.get(key);
+    if (!row) {
+      row = { key, productName: line.productName, qty: 0, revenueTmt: 0, previousQty: 0 };
+      rows.set(key, row);
+    }
+    return row;
+  };
+  for (const line of current) {
+    const row = rowFor(line);
+    row.qty += line.qty;
+    row.revenueTmt = Math.round((row.revenueTmt + line.lineTotalTmt) * 100) / 100;
+  }
+  for (const line of previous) rowFor(line).previousQty += line.qty;
+  return [...rows.values()].sort(
+    (a, b) =>
+      b.revenueTmt - a.revenueTmt || b.qty - a.qty || a.productName.localeCompare(b.productName),
   );
-  return currentSales.slice(0, limit).map((p) => {
-    const prev = previousByName.get(p.productName);
-    return {
-      productName: p.productName,
-      currentQty: p.qty,
-      currentRevenueTmt: p.revenueTmt,
-      previousQty: prev?.qty ?? 0,
-      previousRevenueTmt: prev?.revenueTmt ?? 0,
-    };
-  });
-}
-
-/** Bar fill: stronger color when qty is closer to max in the chart. */
-export function relativeBarColor(qty: number, maxQty: number, hue: number): string {
-  if (maxQty <= 0 || qty <= 0) return `hsl(${hue} 12% 92%)`;
-  const ratio = Math.min(1, qty / maxQty);
-  const saturation = 35 + ratio * 45;
-  const lightness = 88 - ratio * 38;
-  return `hsl(${hue} ${saturation}% ${lightness}%)`;
 }

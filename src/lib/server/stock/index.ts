@@ -123,6 +123,14 @@ export async function deductForSale(
   return stockWarningsFromBalances(tx, affectedIds);
 }
 
+function netDeltaByItem(movements: { stockItemId: string; delta: number }[]): Map<string, number> {
+  const net = new Map<string, number>();
+  for (const m of movements) {
+    net.set(m.stockItemId, roundQty((net.get(m.stockItemId) ?? 0) + m.delta));
+  }
+  return net;
+}
+
 export async function adjustSaleQty(
   tx: Tx,
   params: {
@@ -140,25 +148,24 @@ export async function adjustSaleQty(
   });
   if (movements.length === 0) return [];
 
-  const factor = params.newQty / params.oldQty;
-  const affectedIds = new Set<string>();
-
-  for (const m of movements) {
-    const currentOut = -m.delta;
-    const targetOut = roundQty(currentOut * factor);
-    const diff = roundQty(targetOut - currentOut);
-    if (diff === 0) continue;
+  // One movement per stock item, from its net amount: scaling each earlier movement
+  // separately would double the rows of this line on every quantity change.
+  const affectedIds: string[] = [];
+  for (const [stockItemId, netDelta] of netDeltaByItem(movements)) {
+    const targetDelta = roundQty((netDelta / params.oldQty) * params.newQty);
+    const delta = roundQty(targetDelta - netDelta);
+    if (delta === 0) continue;
     await applyMovement(tx, {
-      stockItemId: m.stockItemId,
-      delta: -diff,
+      stockItemId,
+      delta,
       reason: StockMovementReason.SALE,
       orderLineId: params.orderLineId,
       actorUserId: params.actorUserId,
     });
-    affectedIds.add(m.stockItemId);
+    affectedIds.push(stockItemId);
   }
 
-  return stockWarningsFromBalances(tx, [...affectedIds]);
+  return stockWarningsFromBalances(tx, affectedIds);
 }
 
 export async function restoreForSale(
@@ -169,12 +176,7 @@ export async function restoreForSale(
     where: { orderLineId: params.orderLineId, reason: StockMovementReason.SALE },
   });
 
-  const netByItem = new Map<string, number>();
-  for (const m of movements) {
-    netByItem.set(m.stockItemId, roundQty((netByItem.get(m.stockItemId) ?? 0) + m.delta));
-  }
-
-  for (const [stockItemId, netDelta] of netByItem) {
+  for (const [stockItemId, netDelta] of netDeltaByItem(movements)) {
     if (netDelta === 0) continue;
     await applyMovement(tx, {
       stockItemId,

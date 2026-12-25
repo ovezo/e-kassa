@@ -1,110 +1,72 @@
 "use client";
 
+import { useState } from "react";
 import { formatTmt } from "@/lib/format-money";
-import type { ProductChartRow } from "@/lib/product-sales";
-import { relativeBarColor } from "@/lib/product-sales";
+import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import type { ProductSaleRow } from "@/lib/product-sales";
+import { CURRENT_COLOR, StatsCard } from "./stats-ui";
 
-const CURRENT_HUE = 32;
-const PREVIOUS_HUE = 210;
+const SHORT_LIST = 10;
 
-type Props = {
-  rows: ProductChartRow[];
-  currentLabel: string;
-  previousLabel: string;
-};
-
-function qtyWithRevenue(qty: number, revenueTmt: number): string {
-  if (qty <= 0) return `0 (${formatTmt(0)})`;
-  return `${qty} (${formatTmt(revenueTmt)})`;
-}
-
-export function TopProductsChart({ rows, currentLabel, previousLabel }: Props) {
-  if (rows.length === 0) {
-    return <p className="text-sm text-stone-500">—</p>;
-  }
-
-  const maxQty = Math.max(
-    1,
-    ...rows.flatMap((r) => [r.currentQty, r.previousQty]),
-  );
+/** Products by revenue, with the quantity sold in the earlier period for comparison. */
+export function TopProductsChart({ rows }: { rows: ProductSaleRow[] }) {
+  const t = useTranslations();
+  const [all, setAll] = useState(false);
+  const max = Math.max(1, ...rows.map((r) => r.revenueTmt));
+  const th = "pb-2 pl-2 text-right font-medium";
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-4 text-xs text-stone-600">
-        <span className="flex items-center gap-2">
-          <span
-            className="inline-block h-2 w-5 rounded-sm border border-amber-300"
-            style={{ backgroundColor: relativeBarColor(maxQty, maxQty, CURRENT_HUE) }}
-          />
-          {currentLabel}
-        </span>
-        <span className="flex items-center gap-2">
-          <span
-            className="inline-block h-2 w-5 rounded-sm border border-sky-300"
-            style={{ backgroundColor: relativeBarColor(maxQty, maxQty, PREVIOUS_HUE) }}
-          />
-          {previousLabel}
-        </span>
-      </div>
-
-      <ol className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-        {rows.map((row, index) => (
-          <li key={row.productName} className="min-w-0">
-            <p className="mb-0.5 truncate text-xs font-medium text-stone-800">
-              <span className="mr-1.5 tabular-nums text-stone-400">{index + 1}.</span>
-              {row.productName}
-            </p>
-            <div className="space-y-0.5">
-              <BarRow
-                qty={row.currentQty}
-                revenueTmt={row.currentRevenueTmt}
-                maxQty={maxQty}
-                hue={CURRENT_HUE}
-                borderClass="border-amber-200/80"
-              />
-              <BarRow
-                qty={row.previousQty}
-                revenueTmt={row.previousRevenueTmt}
-                maxQty={maxQty}
-                hue={PREVIOUS_HUE}
-                borderClass="border-sky-200/80"
-              />
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function BarRow({
-  qty,
-  revenueTmt,
-  maxQty,
-  hue,
-  borderClass,
-}: {
-  qty: number;
-  revenueTmt: number;
-  maxQty: number;
-  hue: number;
-  borderClass: string;
-}) {
-  const widthPct = maxQty > 0 ? (qty / maxQty) * 100 : 0;
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="relative h-2 min-w-0 flex-1 overflow-hidden rounded-sm border bg-stone-100/80">
-        <div
-          className={`absolute inset-y-0 left-0 rounded-sm border ${borderClass}`}
-          style={{
-            width: `${widthPct}%`,
-            backgroundColor: relativeBarColor(qty, maxQty, hue),
-          }}
-        />
-      </div>
-      <span className="max-w-[44%] shrink-0 text-right text-[10px] leading-tight font-medium tabular-nums text-stone-600">
-        {qtyWithRevenue(qty, revenueTmt)}
-      </span>
-    </div>
+    <StatsCard title={t("admin.dashboard.productsTitle")}>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-stone-600">{t("admin.dashboard.noSales")}</p>
+      ) : (
+        <table className="mt-3 w-full text-sm tabular-nums">
+          <thead className="text-stone-600">
+            <tr>
+              <td />
+              <th scope="col" className={th}>
+                {t("admin.dashboard.qty")}
+              </th>
+              <th scope="col" className={th}>
+                {t("admin.dashboard.before")}
+              </th>
+              <th scope="col" className={th}>
+                {t("admin.dashboard.revenue")}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(all ? rows : rows.slice(0, SHORT_LIST)).map((r) => (
+              <tr key={r.key} className="border-t border-stone-200">
+                <th scope="row" className="w-1/2 py-2 text-left font-medium text-stone-900">
+                  <span className="break-words">{r.productName}</span>
+                  <span
+                    className="mt-1 block h-1.5 rounded-full"
+                    style={{
+                      width: `${(r.revenueTmt / max) * 100}%`,
+                      backgroundColor: CURRENT_COLOR,
+                    }}
+                  />
+                </th>
+                <td className="py-2 pl-2 text-right font-semibold text-stone-900">{r.qty}</td>
+                <td className="py-2 pl-2 text-right text-stone-600">{r.previousQty}</td>
+                <td className="py-2 pl-2 text-right text-stone-900">{formatTmt(r.revenueTmt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rows.length > SHORT_LIST ? (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="mt-2 min-h-[44px] touch-manipulation rounded-xl border border-stone-300 px-4 text-base font-medium hover:bg-stone-50"
+        >
+          {all
+            ? t("admin.dashboard.showLess")
+            : t("admin.dashboard.showAll", { count: String(rows.length) })}
+        </button>
+      ) : null}
+    </StatsCard>
   );
 }

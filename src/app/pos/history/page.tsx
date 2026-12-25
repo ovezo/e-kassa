@@ -21,6 +21,7 @@ import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
 import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
 import type { ReceiptPrintPayload } from "@/lib/pos/receipt-html";
+import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 
 const btnAction =
@@ -56,8 +57,6 @@ export default function PosHistoryPage() {
     onReceiptOrderUpdated,
     payClose,
     payCloseBusyId,
-    deleteOrder,
-    deletingId,
     isAdmin,
   } = usePosOrderListActions(load);
 
@@ -131,7 +130,7 @@ export default function PosHistoryPage() {
     const deliveryTotal = daySummary.delivery?.totalTmt ?? 0;
 
     return {
-      venueName: settings.venue_name ?? "Coffee Shop",
+      venueName: settings.venue_name ?? DEFAULT_VENUE_NAME,
       venueAddress: settings.venue_address ?? "",
       cashierName: session.displayName,
       customerLabel: `${t("pos.history.daySummaryTitle")} (${daySummary.orderCount} orders)`,
@@ -239,10 +238,8 @@ export default function PosHistoryPage() {
               t={t}
               onReceipt={() => openReceipt(o.id)}
               onPayClose={o.status === OrderStatus.OPEN ? () => void payClose(o) : undefined}
-              onDelete={isAdmin ? () => void deleteOrder(o) : undefined}
               receiptBusy={receiptOrderId === o.id}
               payCloseBusy={payCloseBusyId === o.id}
-              deleteBusy={deletingId === o.id}
             />
           </PosOrderListGridItem>
         ))}

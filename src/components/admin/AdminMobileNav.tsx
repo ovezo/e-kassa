@@ -35,6 +35,7 @@ const TABS: NavItem[] = [
 
 const MORE_LINKS = [
   { href: "/admin/receipts", labelKey: "admin.nav.receipts" },
+  { href: "/admin/cashiers", labelKey: "admin.nav.cashiers" },
   { href: "/admin/users", labelKey: "admin.nav.users" },
   { href: "/admin/settings", labelKey: "admin.nav.settings" },
 ];
@@ -65,9 +66,12 @@ function TabIcon({ children }: { children: ReactNode }) {
 export function AdminMobileNav({
   exitAction,
   stockAlerts,
+  reductionCount,
 }: {
   exitAction: ReactNode;
   stockAlerts: StockAlertItem[];
+  /** Orders reduced after printing that no admin has checked. */
+  reductionCount: number;
 }) {
   const t = useTranslations();
   const pathname = usePathname() ?? "";
@@ -128,6 +132,11 @@ export function AdminMobileNav({
                     <TabIcon>{item.icon}</TabIcon>
                     {item.href === "/admin/stock" ? (
                       <StockAlertBadge items={stockAlerts} className="absolute -right-3 -top-1" />
+                    ) : null}
+                    {item.href === "/admin/dashboard" && reductionCount > 0 ? (
+                      <span className="absolute -right-3 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold tabular-nums text-white">
+                        {reductionCount}
+                      </span>
                     ) : null}
                   </span>
                   <span className="max-w-full truncate">{t(item.labelKey)}</span>

@@ -29,6 +29,7 @@ import {
   receiptCustomerLabel,
   receiptPrintLabels,
 } from "@/lib/pos/receipt-print-payload";
+import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
@@ -166,7 +167,7 @@ export function OrderWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stockWarnings, setStockWarnings] = useState<StockAlertItem[]>([]);
-  const [venueName, setVenueName] = useState("Coffee Shop");
+  const [venueName, setVenueName] = useState(DEFAULT_VENUE_NAME);
   const [printJob, setPrintJob] = useState<{
     allLines: ReceiptLine[];
     omittedLineIds: string[];
@@ -237,7 +238,7 @@ export function OrderWorkspace() {
     setCategories(cats.filter((c) => c.active));
     setProducts(prods);
     setSettings(cfg);
-    setVenueName(cfg.venue_name ?? "Coffee Shop");
+    setVenueName(cfg.venue_name ?? DEFAULT_VENUE_NAME);
   }, []);
 
   useEffect(() => {

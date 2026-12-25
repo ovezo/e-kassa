@@ -9,6 +9,7 @@ export type PosOrderListRow = {
   closedAt?: string | null;
   totalTmt: number;
   table: { id: string; label: string } | null;
+  openedBy?: { id: string; displayName: string };
   lines: Array<{ productName: string; qty: number }>;
 };
 

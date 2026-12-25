@@ -27,7 +27,9 @@ const PANEL_CHANNELS = new Set([
   "settings.setReprintReasons",
   "settings.getReceiptLogo",
   "stats.today",
-  "stats.compare",
+  "stats.dashboard",
+  "stats.cashiers",
+  "stats.cashier",
   "logs.list",
   "stock.items.list",
   "stock.items.create",
@@ -44,6 +46,8 @@ const PANEL_CHANNELS = new Set([
   "orders.listByDateRange",
   "orders.daySummaryByDateRange",
   "orders.listReceipts",
+  "orders.listPrintedReductions",
+  "orders.reviewPrintedReduction",
 ]);
 
 export function isPanelChannel(channel: string, payload: object): boolean {
