@@ -26,6 +26,7 @@ export type PrintedReceiptRow = {
   printCount: number;
   lastPrintedAt: string;
   orderDeleted: boolean;
+  orderCancelled: boolean;
 };
 
 /** Dictionary key for an order type label. */

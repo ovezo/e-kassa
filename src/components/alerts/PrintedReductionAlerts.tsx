@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import type { PrintedReductionRow } from "@/lib/pos/printed-reduction";
 import { orderTypeKey } from "@/lib/pos/receipt-reprint";
 
-/** Red box per order whose items were reduced after a kitchen ticket or receipt was printed. */
+/** Red box per order that was reduced or cancelled after a kitchen ticket or receipt was printed. */
 export function PrintedReductionAlerts({
   rows,
   onChecked,
@@ -55,6 +55,17 @@ export function PrintedReductionAlerts({
                 {r.tableLabel ? ` · ${r.tableLabel}` : ""}
                 {r.orderStatus === null ? ` · ${t("admin.reduced.orderGone")}` : ""}
               </p>
+              {r.cancel ? (
+                <p>
+                  <span className="font-semibold">
+                    {t("admin.reduced.cancelled", { no: String(r.cancel.receiptNo) })}
+                  </span>{" "}
+                  ({formatTmt(r.cancel.totalTmt)}): {r.cancel.reason}
+                  <span className="block text-red-800">
+                    {time(r.cancel.at)} · {r.cancel.userName}
+                  </span>
+                </p>
+              ) : null}
               {r.items.map((i) => (
                 <p key={i.productName}>
                   <span className="font-semibold">{i.productName}</span>:{" "}

@@ -120,6 +120,9 @@ export default function AdminReceiptsPage() {
                   {r.tableLabel
                     ? `${t(orderTypeKey(r.orderType))} · ${r.tableLabel}`
                     : t(orderTypeKey(r.orderType))}
+                  {r.orderCancelled ? (
+                    <span className="text-red-700"> · {t("pos.history.badgeCancelled")}</span>
+                  ) : null}
                 </div>
                 <div className="text-sm text-stone-500">
                   {new Date(r.lastPrintedAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-US", {

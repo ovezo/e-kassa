@@ -10,6 +10,7 @@ import type {
 } from "../../dashboard-stats";
 import { buildProductSales } from "../../product-sales";
 import { addDays, daysBetween, type PeriodRange, type PeriodRanges } from "../../stats-period";
+import { cancelledOrdersIn, closedOrdersIn } from "./order-period";
 import { REPRINT_ACTION } from "./receipt-prints";
 
 const BUSY_HOURS_DAYS = 28;
@@ -34,14 +35,6 @@ export function salesByType(
     TAKEAWAY_PICKUP: of(OrderType.TAKEAWAY_PICKUP),
     TAKEAWAY_DELIVERY: of(OrderType.TAKEAWAY_DELIVERY),
   };
-}
-
-/** Sales belong to the time an order was opened, as in the day summary. */
-export function closedOrdersIn(range: PeriodRange) {
-  return {
-    status: OrderStatus.CLOSED,
-    openedAt: { gte: range.start, lt: range.end },
-  } satisfies Prisma.OrderWhereInput;
 }
 
 export function rangeInfo(ranges: PeriodRanges): StatsRange {
@@ -78,41 +71,52 @@ export async function dashboardStats(
   const today = getBusinessDayRange(now).start;
   const select = {
     type: true,
-    openedAt: true,
+    closedAt: true,
+    closedByUserId: true,
+    closedByName: true,
     totalTmt: true,
     serviceFeeTmt: true,
     serviceFeeWaived: true,
     deliveryFeeTmt: true,
     discountTmt: true,
     subtotalTmt: true,
-    openedBy: { select: { id: true, displayName: true } },
     lines: { select: { productId: true, productName: true, qty: true, lineTotalTmt: true } },
   } satisfies Prisma.OrderSelect;
 
-  const [orders, previousAll, openOrders, reprintCount, busyOrders] = await Promise.all([
-    prisma.order.findMany({ where: closedOrdersIn(current), select, orderBy: { openedAt: "asc" } }),
+  const [orders, previousAll, openOrders, cancelledOrders, reprintCount, busyOrders, users] = await Promise.all([
+    prisma.order.findMany({ where: closedOrdersIn(current), select, orderBy: { closedAt: "asc" } }),
     prisma.order.findMany({
       where: closedOrdersIn({ start: previous.start, end: previousFullEnd }),
       select: {
-        openedAt: true,
+        closedAt: true,
         totalTmt: true,
         lines: { select: { productId: true, productName: true, qty: true, lineTotalTmt: true } },
       },
     }),
     prisma.order.findMany({ where: { status: OrderStatus.OPEN }, select: { totalTmt: true } }),
+    prisma.order.findMany({
+      where: cancelledOrdersIn(current),
+      select: { totalTmt: true },
+    }),
     prisma.auditLog.count({
       where: { action: REPRINT_ACTION, createdAt: { gte: current.start, lt: current.end } },
     }),
+    // Busy hours are about when guests order, so they go by opening time.
     prisma.order.findMany({
-      where: closedOrdersIn({ start: addDays(today, -BUSY_HOURS_DAYS), end: today }),
+      where: {
+        status: OrderStatus.CLOSED,
+        openedAt: { gte: addDays(today, -BUSY_HOURS_DAYS), lt: today },
+      },
       select: { openedAt: true },
     }),
+    prisma.user.findMany({ select: { id: true, displayName: true } }),
   ]);
-  const previousOrders = previousAll.filter((o) => o.openedAt < previous.end);
+  const userNames = new Map(users.map((u) => [u.id, u.displayName]));
+  const previousOrders = previousAll.filter((o) => o.closedAt! < previous.end);
 
-  const chart = (keys: string[], index: (openedAt: Date, periodStart: Date) => number): ChartPoint[] => {
-    const now = groupBy(orders, keys.length, (o) => index(o.openedAt, current.start));
-    const before = groupBy(previousAll, keys.length, (o) => index(o.openedAt, previous.start));
+  const chart = (keys: string[], index: (closedAt: Date, periodStart: Date) => number): ChartPoint[] => {
+    const now = groupBy(orders, keys.length, (o) => index(o.closedAt!, current.start));
+    const before = groupBy(previousAll, keys.length, (o) => index(o.closedAt!, previous.start));
     return keys.map((key, i) => ({
       key,
       current: sumSales(now[i]!),
@@ -125,9 +129,11 @@ export async function dashboardStats(
 
   const cashiers = new Map<string, CashierSales>();
   for (const o of orders) {
-    const c = cashiers.get(o.openedBy.id) ?? {
-      userId: o.openedBy.id,
-      displayName: o.openedBy.displayName,
+    const userId = o.closedByUserId;
+    if (!userId) continue;
+    const c = cashiers.get(userId) ?? {
+      userId,
+      displayName: userNames.get(userId) ?? o.closedByName ?? "—",
       count: 0,
       revenueTmt: 0,
     };
@@ -150,6 +156,7 @@ export async function dashboardStats(
     current: sumSales(orders),
     previous: sumSales(previousOrders),
     open: sumSales(openOrders),
+    cancelled: sumSales(cancelledOrders),
     byType: salesByType(orders),
     parts: {
       productsTmt: total((o) => o.subtotalTmt),
@@ -157,10 +164,10 @@ export async function dashboardStats(
       deliveryTmt: total((o) => o.deliveryFeeTmt),
       discountTmt: total((o) => o.discountTmt),
     },
-    byHour: chart(hourKeys, (openedAt) => hourIndex(openedAt)),
+    byHour: chart(hourKeys, (closedAt) => hourIndex(closedAt)),
     byDay:
       periodDays > 1
-        ? chart(dayKeys, (openedAt, start) => daysBetween(start, getBusinessDayRange(openedAt).start))
+        ? chart(dayKeys, (closedAt, start) => daysBetween(start, getBusinessDayRange(closedAt).start))
         : [],
     products: buildProductSales(
       orders.flatMap((o) => o.lines),

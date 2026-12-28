@@ -47,6 +47,7 @@ export function CashierDetailView({
       case "lineRemoved":
       case "qtyReduced":
         return change;
+      case "cancelled":
       case "reprint":
         return [
           e.receiptNo ? t("admin.cashiers.receiptNo", { no: String(e.receiptNo) }) : null,

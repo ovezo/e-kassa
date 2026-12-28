@@ -72,6 +72,27 @@ const printReceiptSchema = z.object({
     .optional(),
   receiptNo: z.number().int().optional(),
   kitchen: z.boolean().optional(),
+  cancelReason: z.string().optional(),
+  report: z
+    .object({
+      title: z.string(),
+      period: z.string(),
+      sections: z.array(
+        z.object({
+          title: z.string(),
+          totalTmt: z.number(),
+          rows: z.array(
+            z.object({
+              name: z.string(),
+              amountTmt: z.number(),
+              note: z.string().optional(),
+              detail: z.string(),
+            }),
+          ),
+        }),
+      ),
+    })
+    .optional(),
 });
 
 export function registerIpcHandlers(prisma: PrismaClient): void {

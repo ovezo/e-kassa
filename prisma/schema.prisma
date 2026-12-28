@@ -22,6 +22,7 @@ enum OrderType {
 enum OrderStatus {
   OPEN
   CLOSED
+  CANCELLED
 }
 
 enum DiscountType {
@@ -100,6 +101,9 @@ model Order {
   openedBy           User        @relation("OpenedBy", fields: [openedByUserId], references: [id])
   openedAt           DateTime    @default(now())
   closedAt           DateTime?
+  /** Whoever closed it owns the receipt. The name is a copy, so it outlives the user. */
+  closedByUserId     String?
+  closedByName       String?
   subtotalTmt        Float       @default(0)
   serviceFeeTmt      Float       @default(0)
   serviceFeeWaived   Boolean     @default(false)
@@ -109,6 +113,11 @@ model Order {
   discountValue      Float       @default(0)
   discountTmt        Float       @default(0)
   totalTmt           Float       @default(0)
+  /** Set when the customer gave the order up. The name is a copy, so it outlives the user. */
+  cancelledAt        DateTime?
+  cancelReason       String?
+  cancelledByUserId  String?
+  cancelledByName    String?
   lines              OrderLine[]
 }
 

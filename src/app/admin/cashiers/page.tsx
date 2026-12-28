@@ -10,7 +10,7 @@ import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { CashierDetailView } from "./CashierDetailView";
 
-const MISTAKE_KINDS = ["reducedAfterPrint", "lineRemoved", "reprint"] as const;
+const MISTAKE_KINDS = ["reducedAfterPrint", "lineRemoved", "cancelled", "reprint"] as const;
 
 function CashierList({ request }: { request: StatsRequest }) {
   const t = useTranslations();

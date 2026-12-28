@@ -2,8 +2,10 @@
 
 import { OrderType } from "@prisma/client";
 import { formatTmt } from "@/lib/format-money";
+import type { OrderPeopleFields } from "@/lib/pos/order-list-row";
 import type { ReceiptLine, ReceiptTotals } from "@/lib/pos/receipt-print";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
+import { OrderPeople } from "@/components/pos/OrderPeople";
 import { DiscountRow } from "@/components/pos/DiscountRow";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
 
@@ -17,6 +19,9 @@ type OrderReceiptViewProps = {
   totals: ReceiptTotals;
   orderTypeLabel: (type: OrderType) => string;
   servicePct: string;
+  people: OrderPeopleFields;
+  /** Set on a cancelled order. */
+  cancelReason?: string | null;
   t: (key: string, params?: Record<string, string>) => string;
 };
 
@@ -30,6 +35,8 @@ export function OrderReceiptView({
   totals,
   orderTypeLabel,
   servicePct,
+  people,
+  cancelReason,
   t,
 }: OrderReceiptViewProps) {
   return (
@@ -42,6 +49,15 @@ export function OrderReceiptView({
       <div className="mt-1">
         {orderTypeLabel(orderType)}
         {tableLabel ? ` · ${tableLabel}` : ""}
+      </div>
+      {cancelReason ? (
+        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-900">
+          <div className="text-base font-bold">{t("pos.history.badgeCancelled")}</div>
+          <div className="break-words">{cancelReason}</div>
+        </div>
+      ) : null}
+      <div className="mt-3 text-left">
+        <OrderPeople order={people} />
       </div>
       <div className="mt-4 text-left text-sm">
         {lines.map((l) => (

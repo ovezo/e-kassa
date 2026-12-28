@@ -54,6 +54,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     printError,
     askingReason,
     printCustomer,
+    printCancelSlip,
     printKitchen,
     cancelReason,
     confirmReason,
@@ -266,6 +267,8 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     onClose();
   }
 
+  const isCancelled = order?.status === OrderStatus.CANCELLED;
+
   function buildPrintPayload() {
     if (!printJob || !order || !receiptDisplayTotals) return null;
     const session = readSession();
@@ -275,18 +278,19 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
     return buildReceiptPrintPayload({
       venueName,
       venueAddress: settings?.venue_address ?? "",
-      cashierName: session.displayName,
+      cashierName: order.cancelledByName ?? session.displayName,
       customerLabel: receiptCustomerLabel(
         order.type,
         orderTypeLabel(order.type),
         order.table?.label ?? null,
       ),
-      timestamp: order.openedAt,
+      timestamp: order.cancelledAt ?? order.openedAt,
       orderType: order.type,
       lines: receiptVisibleLines,
       totals: receiptDisplayTotals,
       labels,
       servicePct,
+      cancelReason: order.cancelReason ?? undefined,
     });
   }
 
@@ -316,9 +320,9 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
       onReset={
         printJob.editable && printJob.omittedLineIds.length > 0 ? resetReceiptLines : undefined
       }
-      onPrint={() => void printCustomer("direct")}
-      onKitchenPrint={() => void printKitchen()}
-      onSystemPrint={() => void printCustomer("system")}
+      onPrint={() => void (isCancelled ? printCancelSlip("direct") : printCustomer("direct"))}
+      onKitchenPrint={isCancelled ? undefined : () => void printKitchen()}
+      onSystemPrint={() => void (isCancelled ? printCancelSlip("system") : printCustomer("system"))}
       printBusy={printBusy}
       printError={printError}
     >
@@ -350,11 +354,13 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
           orderId={order.id}
           orderType={order.type}
           tableLabel={order.table?.label ?? null}
-          timestamp={order.closedAt ?? order.openedAt}
+          timestamp={order.cancelledAt ?? order.closedAt ?? order.openedAt}
           lines={receiptVisibleLines}
           totals={receiptDisplayTotals}
           orderTypeLabel={orderTypeLabel}
           servicePct={servicePct}
+          people={order}
+          cancelReason={order.cancelReason}
           t={t}
         />
       )}

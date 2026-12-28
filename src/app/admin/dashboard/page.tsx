@@ -102,6 +102,17 @@ export default function AdminDashboardPage() {
                   </div>
                 </dl>
               </StatsCard>
+              <StatsCard title={t("admin.dashboard.cancelled")} note={t("admin.dashboard.cancelledNote")}>
+                <Link
+                  href="/admin/order-history"
+                  className="mt-2 flex min-h-[44px] items-center justify-between gap-3 tabular-nums"
+                >
+                  <span className="text-sm text-stone-900 underline">
+                    {t("admin.dashboard.openCount", { count: String(stats.cancelled.count) })}
+                  </span>
+                  <span className="font-bold text-stone-900">{formatTmt(stats.cancelled.revenueTmt)}</span>
+                </Link>
+              </StatsCard>
               <StatsCard title={t("admin.nav.cashiers")} note={t("admin.dashboard.cashiersNote")}>
                 {stats.cashiers.length === 0 ? (
                   <p className="mt-3 text-stone-600">{t("admin.dashboard.noSales")}</p>

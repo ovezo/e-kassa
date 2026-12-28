@@ -1,13 +1,15 @@
 "use client";
 
+import { ReasonPresetsSettings } from "@/components/admin/ReasonPresetsSettings";
+import { ReceiptPrintLimitSettings } from "@/components/admin/ReceiptPrintLimitSettings";
 import { RemoteSyncSettings } from "@/components/admin/RemoteSyncSettings";
-import { ReprintReasonsSettings } from "@/components/admin/ReprintReasonsSettings";
 import { PageHeader } from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { readImageFileForUpload } from "@/lib/image-file-upload";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import { REASON_KINDS } from "@/lib/pos/reason-presets";
 import { readSession } from "@/lib/session";
 
 const btnPrimary =
@@ -107,12 +109,22 @@ export default function AdminSettingsPage() {
               )}
             </div>
           </section>
-          <ReprintReasonsSettings
+          <ReceiptPrintLimitSettings
             settings={settings}
             actorUserId={actorId}
             onError={setError}
             onReload={load}
           />
+          {REASON_KINDS.map((kind) => (
+            <ReasonPresetsSettings
+              key={kind}
+              kind={kind}
+              settings={settings}
+              actorUserId={actorId}
+              onError={setError}
+              onReload={load}
+            />
+          ))}
           <RemoteSyncSettings actorUserId={actorId} />
         </>
       ) : (

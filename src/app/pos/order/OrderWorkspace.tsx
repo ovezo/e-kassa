@@ -19,11 +19,13 @@ import {
 } from "@/lib/pos/receipt-print";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
 import { DiscountRow } from "@/components/pos/DiscountRow";
+import { ReasonDialog } from "@/components/pos/ReasonDialog";
 import { ReprintReasonDialog } from "@/components/pos/ReprintReasonDialog";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
 import { useOrderReceiptPrint } from "@/components/pos/useOrderReceiptPrint";
 import { DELIVERY_FEE_STEP_TMT } from "@/lib/pos/delivery-fee";
 import type { DiscountType } from "@/lib/pos/discount";
+import { reasonPresets } from "@/lib/pos/reason-presets";
 import {
   buildReceiptPrintPayload,
   receiptCustomerLabel,
@@ -60,6 +62,7 @@ type OrderDetail = {
   status: OrderStatus;
   openedAt: string;
   closedAt: string | null;
+  closedByName: string | null;
   tableId: string | null;
   table: { id: string; label: string } | null;
   lines: OrderLine[];
@@ -71,6 +74,9 @@ type OrderDetail = {
   discountValue: number;
   discountTmt: number;
   totalTmt: number;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  cancelledByName: string | null;
   openedBy: { id: string; displayName: string };
 };
 
@@ -166,6 +172,7 @@ export function OrderWorkspace() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askingCancelReason, setAskingCancelReason] = useState(false);
   const [stockWarnings, setStockWarnings] = useState<StockAlertItem[]>([]);
   const [venueName, setVenueName] = useState(DEFAULT_VENUE_NAME);
   const [printJob, setPrintJob] = useState<{
@@ -180,6 +187,7 @@ export function OrderWorkspace() {
     printError,
     askingReason,
     printCustomer,
+    printCancelSlip,
     printKitchen,
     cancelReason,
     confirmReason,
@@ -285,6 +293,7 @@ export function OrderWorkspace() {
   }, [router]);
 
   const viewOrder = order;
+  const closeCancelReason = useCallback(() => setAskingCancelReason(false), []);
 
   useEffect(() => {
     const current = order?.id ?? null;
@@ -305,6 +314,7 @@ export function OrderWorkspace() {
   const canAddFromMenu = !!session && (order?.status === OrderStatus.OPEN || !!pendingOrderContext);
 
   const orderIsOpen = order?.status === OrderStatus.OPEN;
+  const orderIsCancelled = order?.status === OrderStatus.CANCELLED;
 
   const receiptVisibleLines = useMemo(() => {
     if (!printJob) return [];
@@ -524,9 +534,51 @@ export function OrderWorkspace() {
     }
   }
 
+  /** Cancels for good, then shows the slip to print. */
+  async function cancelOrder(reason: string) {
+    setAskingCancelReason(false);
+    if (!order || !session || !orderIsOpen) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await unikassaInvoke<{ ok: boolean; order?: OrderDetail; error?: string }>(
+        "orders.cancel",
+        { orderId: order.id, reason, actorUserId: session.id },
+      );
+      if (!res.ok || !res.order) setError(res.error ?? "Cancel failed");
+      else {
+        setOrder(res.order);
+        showFinalReceipt(res.order);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeReceiptModal() {
     setPrintJob(null);
     resetPrint();
+    if (orderIsCancelled) router.push("/pos/open");
+  }
+
+  /** Receipt of an order that can no longer change. */
+  function showFinalReceipt(o: OrderDetail) {
+    setPrintJob({
+      allLines: receiptLinesForFull(o.lines),
+      omittedLineIds: [],
+      editable: false,
+      totals: {
+        subtotalTmt: o.subtotalTmt,
+        serviceFeeTmt: o.serviceFeeTmt,
+        deliveryFeeTmt: o.deliveryFeeTmt,
+        totalTmt: o.totalTmt,
+        serviceFeeWaived: o.serviceFeeWaived,
+        discountTmt: o.discountTmt,
+        discountPercent: o.discountType === "PERCENT" ? o.discountValue : undefined,
+      },
+    });
   }
 
   if (!order && !pendingOrderContext) {
@@ -575,6 +627,7 @@ export function OrderWorkspace() {
     status: OrderStatus.OPEN,
     openedAt: new Date().toISOString(),
     closedAt: null,
+    closedByName: null,
     tableId: pendingOrderContext.tableId,
     table: null,
     lines: [],
@@ -586,6 +639,9 @@ export function OrderWorkspace() {
     discountValue: 0,
     discountTmt: 0,
     totalTmt: 0,
+    cancelledAt: null,
+    cancelReason: null,
+    cancelledByName: null,
     openedBy: { id: session?.id ?? "", displayName: session?.displayName ?? "" },
   } as OrderDetail : null;
 
@@ -625,18 +681,19 @@ export function OrderWorkspace() {
     return buildReceiptPrintPayload({
       venueName,
       venueAddress: settings?.venue_address ?? "",
-      cashierName: session.displayName,
+      cashierName: order.cancelledByName ?? session.displayName,
       customerLabel: receiptCustomerLabel(
         viewOrder.type,
         orderTypeLabel(viewOrder.type),
         viewOrder.table?.label ?? null,
       ),
-      timestamp: order.openedAt,
+      timestamp: order.cancelledAt ?? order.openedAt,
       orderType: viewOrder.type,
       lines: receiptVisibleLines,
       totals: receiptDisplayTotals,
       labels,
       servicePct,
+      cancelReason: order.cancelReason ?? undefined,
     });
   }
 
@@ -814,47 +871,44 @@ export function OrderWorkspace() {
 
           <div className="shrink-0 border-t border-stone-200 bg-white p-4 sm:p-5 sm:pt-4">
             {displayOrder.status === OrderStatus.OPEN ? (
-              <div className="flex gap-2">
-                {order && viewOrder ? (
+              <>
+                <div className="flex gap-2">
+                  {order && viewOrder ? (
+                    <button
+                      type="button"
+                      disabled={busy || displayOrder.lines.length === 0}
+                      className={`${btnReceipt} flex-1`}
+                      onClick={() => showReceipt()}
+                    >
+                      {t("pos.order.printReceiptFull")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={busy || displayOrder.lines.length === 0}
-                    className={`${btnReceipt} flex-1`}
-                    onClick={() => showReceipt()}
+                    className={`${btnPrimary} ${order && viewOrder ? "flex-1" : "w-full"}`}
+                    onClick={() => void closeOrder()}
                   >
-                    {t("pos.order.printReceiptFull")}
+                    {t("pos.order.payClose")}
+                  </button>
+                </div>
+                {order && displayOrder.lines.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`${btnDanger} mt-2 w-full disabled:opacity-50`}
+                    onClick={() => setAskingCancelReason(true)}
+                  >
+                    {t("pos.cancel.button")}
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  disabled={busy || displayOrder.lines.length === 0}
-                  className={`${btnPrimary} ${order && viewOrder ? "flex-1" : "w-full"}`}
-                  onClick={() => void closeOrder()}
-                >
-                  {t("pos.order.payClose")}
-                </button>
-              </div>
+              </>
             ) : (
               <button
                 type="button"
                 className={btnPrimary}
                 onClick={() => {
-                  if (!order) return;
-                  setPrintJob({
-                    allLines: receiptLinesForFull(order.lines),
-                    omittedLineIds: [],
-                    editable: false,
-                    totals: {
-                      subtotalTmt: order.subtotalTmt,
-                      serviceFeeTmt: order.serviceFeeTmt,
-                      deliveryFeeTmt: order.deliveryFeeTmt,
-                      totalTmt: order.totalTmt,
-                      serviceFeeWaived: order.serviceFeeWaived,
-                      discountTmt: order.discountTmt,
-                      discountPercent:
-                        order.discountType === "PERCENT" ? order.discountValue : undefined,
-                    },
-                  });
+                  if (order) showFinalReceipt(order);
                 }}
               >
                 {t("pos.order.printReceipt")}
@@ -864,6 +918,18 @@ export function OrderWorkspace() {
         </aside>
       </div>
 
+      {askingCancelReason ? (
+        <ReasonDialog
+          title={t("pos.cancel.title")}
+          hint={t("pos.cancel.hint")}
+          confirmLabel={t("pos.cancel.button")}
+          dismissLabel={t("common.back")}
+          presets={reasonPresets("cancel", settings ?? {}, t)}
+          onCancel={closeCancelReason}
+          onConfirm={(reason) => void cancelOrder(reason)}
+        />
+      ) : null}
+
       {printJob && order?.id && receiptDisplayTotals ? (
         <ReceiptModal
           open
@@ -872,9 +938,11 @@ export function OrderWorkspace() {
           onReset={
             printJob.editable && printJob.omittedLineIds.length > 0 ? resetReceiptLines : undefined
           }
-          onPrint={() => void printCustomer("direct")}
-          onKitchenPrint={() => void printKitchen()}
-          onSystemPrint={() => void printCustomer("system")}
+          onPrint={() => void (orderIsCancelled ? printCancelSlip("direct") : printCustomer("direct"))}
+          onKitchenPrint={orderIsCancelled ? undefined : () => void printKitchen()}
+          onSystemPrint={() =>
+            void (orderIsCancelled ? printCancelSlip("system") : printCustomer("system"))
+          }
           printBusy={printBusy}
           printError={printError}
         >
@@ -906,11 +974,13 @@ export function OrderWorkspace() {
               orderId={order.id}
               orderType={order.type}
               tableLabel={order.table?.label ?? null}
-              timestamp={order.closedAt ?? order.openedAt}
+              timestamp={order.cancelledAt ?? order.closedAt ?? order.openedAt}
               lines={receiptVisibleLines}
               totals={receiptDisplayTotals}
               orderTypeLabel={orderTypeLabel}
               servicePct={servicePct}
+              people={order}
+              cancelReason={order.cancelReason}
               t={t}
             />
           )}

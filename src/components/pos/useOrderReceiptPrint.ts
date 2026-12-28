@@ -11,8 +11,8 @@ import { readSession } from "@/lib/session";
 type PrintMethod = "direct" | "system";
 
 /**
- * Printing for one order's receipt window: kitchen ticket, customer receipt, and
- * the mandatory reason when the customer receipt is printed again.
+ * Printing for one order's receipt window: kitchen ticket, cancel slip, customer receipt,
+ * and the mandatory reason once the customer receipt was printed as often as its order type allows.
  */
 export function useOrderReceiptPrint(
   orderId: string | null,
@@ -41,35 +41,53 @@ export function useOrderReceiptPrint(
     }
   }
 
+  async function send(method: PrintMethod, payload: ReceiptPrintPayload): Promise<boolean> {
+    const res =
+      method === "direct" ? await printReceiptSilent(payload) : printReceiptSystemDialog(payload);
+    if (res.ok) return true;
+    const message = res.error ?? t("pos.order.receiptPrintFailed");
+    setPrintError(
+      method === "direct" ? `${message} ${t("pos.order.receiptPrintTrySystem")}` : message,
+    );
+    return false;
+  }
+
+  /** Shows the number of the customer receipt it takes back, if one was printed. */
+  function printCancelSlip(method: PrintMethod) {
+    return run(async (payload) => {
+      const printed = await unikassaInvoke<
+        { ok: true; receiptNo: number | null } | { ok: false; error: string }
+      >("orders.printedReceiptNo", { orderId });
+      if (!printed.ok) {
+        setPrintError(printed.error);
+        return;
+      }
+      await send(
+        method,
+        await attachReceiptLogo({ ...payload, receiptNo: printed.receiptNo ?? undefined }),
+      );
+    });
+  }
+
   function printCustomer(method: PrintMethod, reason?: string) {
     return run(async (payload) => {
       const session = readSession();
       if (!orderId || !session) return;
 
       const prepared = await unikassaInvoke<
-        { ok: true; receiptNo: number; printCount: number } | { ok: false; error: string }
+        { ok: true; receiptNo: number; needsReason: boolean } | { ok: false; error: string }
       >("orders.prepareReceiptPrint", { orderId });
       if (!prepared.ok) {
         setPrintError(prepared.error);
         return;
       }
-      if (prepared.printCount > 0 && !reason) {
+      if (prepared.needsReason && !reason) {
         setAskReasonFor(method);
         return;
       }
 
       const withLogo = await attachReceiptLogo({ ...payload, receiptNo: prepared.receiptNo });
-      const res =
-        method === "direct"
-          ? await printReceiptSilent(withLogo)
-          : printReceiptSystemDialog(withLogo);
-      if (!res.ok) {
-        const message = res.error ?? t("pos.order.receiptPrintFailed");
-        setPrintError(
-          method === "direct" ? `${message} ${t("pos.order.receiptPrintTrySystem")}` : message,
-        );
-        return;
-      }
+      if (!(await send(method, withLogo))) return;
 
       const saved = await unikassaInvoke<{ ok: boolean; error?: string }>(
         "orders.recordReceiptPrint",
@@ -126,6 +144,7 @@ export function useOrderReceiptPrint(
     printError,
     askingReason: askReasonFor !== null,
     printCustomer,
+    printCancelSlip,
     printKitchen,
     cancelReason,
     confirmReason,

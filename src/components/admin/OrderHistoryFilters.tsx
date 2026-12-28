@@ -16,13 +16,23 @@ export type OrderFilters = {
 
 export const NO_ORDER_FILTERS: OrderFilters = { status: null, type: null, cashier: null, text: "" };
 
+/** Everyone who opened, closed or cancelled the order. */
+function orderCashiers(o: PosOrderListRow): { id: string; displayName: string }[] {
+  const people = o.openedBy ? [o.openedBy] : [];
+  if (o.closedByUserId) people.push({ id: o.closedByUserId, displayName: o.closedByName ?? "—" });
+  if (o.cancelledByUserId) {
+    people.push({ id: o.cancelledByUserId, displayName: o.cancelledByName ?? "—" });
+  }
+  return people;
+}
+
 export function filterOrders(orders: PosOrderListRow[], filters: OrderFilters): PosOrderListRow[] {
   const text = filters.text.trim().toLocaleLowerCase();
   return orders.filter(
     (o) =>
       (!filters.status || o.status === filters.status) &&
       (!filters.type || o.type === filters.type) &&
-      (!filters.cashier || o.openedBy?.id === filters.cashier.id) &&
+      (!filters.cashier || orderCashiers(o).some((c) => c.id === filters.cashier?.id)) &&
       (!text ||
         o.table?.label.toLocaleLowerCase().includes(text) ||
         o.lines.some((l) => l.productName.toLocaleLowerCase().includes(text))),
@@ -50,6 +60,8 @@ export function OrderHistoryFilters({
 
   const cashiers = new Map<string, string>();
   if (filters.cashier) cashiers.set(filters.cashier.id, filters.cashier.displayName);
+  // Copied names can be older than a rename, so the opener's current name is set last.
+  for (const c of orders.flatMap(orderCashiers)) cashiers.set(c.id, c.displayName);
   for (const o of orders) if (o.openedBy) cashiers.set(o.openedBy.id, o.openedBy.displayName);
   const cashierOptions = [...cashiers].sort((a, b) => a[1].localeCompare(b[1]));
 
@@ -57,6 +69,7 @@ export function OrderHistoryFilters({
     { status: null, label: t("admin.orderHistory.allOrders") },
     { status: OrderStatus.CLOSED, label: t("admin.orderHistory.closed") },
     { status: OrderStatus.OPEN, label: t("admin.orderHistory.open") },
+    { status: OrderStatus.CANCELLED, label: t("admin.orderHistory.cancelled") },
   ];
   const types = [null, OrderType.TABLE, OrderType.TAKEAWAY_PICKUP, OrderType.TAKEAWAY_DELIVERY];
   const active =
@@ -64,17 +77,19 @@ export function OrderHistoryFilters({
 
   return (
     <section className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
         {statuses.map(({ status, label }) => {
           const rows = matching({ status });
           const selected = filters.status === status;
+          // Nobody pays for a cancelled order, so "All" must not add its amount.
+          const paid = status ? rows : rows.filter((o) => o.status !== OrderStatus.CANCELLED);
           return (
             <button
               key={label}
               type="button"
               aria-pressed={selected}
               onClick={() => onChange({ ...filters, status })}
-              className={`min-w-0 touch-manipulation rounded-2xl border p-3 text-left sm:p-5 ${status === null ? "max-sm:col-span-2" : ""} ${
+              className={`min-w-0 touch-manipulation rounded-2xl border p-3 text-left sm:p-5 ${
                 selected
                   ? "border-transparent bg-[#ffc27a]"
                   : "border-stone-200 bg-white hover:border-stone-400"
@@ -85,7 +100,7 @@ export function OrderHistoryFilters({
                 {rows.length}
               </span>
               <span className="block break-words text-sm tabular-nums text-stone-800">
-                {formatTmt(rows.reduce((sum, o) => sum + o.totalTmt, 0))}
+                {formatTmt(paid.reduce((sum, o) => sum + o.totalTmt, 0))}
               </span>
             </button>
           );

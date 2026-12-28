@@ -20,6 +20,8 @@ export type DashboardStats = {
   previous: SalesMetric;
   /** Orders that are open now, whatever the period. */
   open: SalesMetric;
+  /** Orders cancelled in the period; in no other figure here. */
+  cancelled: SalesMetric;
   byType: Record<OrderType, SalesMetric>;
   parts: {
     productsTmt: number;
@@ -43,6 +45,7 @@ export const CASHIER_EVENT_KINDS = [
   "lineRemoved",
   "qtyReduced",
   "orderEmptied",
+  "cancelled",
   "reprint",
   "discount",
   "serviceWaived",
@@ -72,6 +75,7 @@ export type CashierRow = SalesMetric & {
   active: boolean;
   reducedAfterPrint: number;
   lineRemoved: number;
+  cancelled: number;
   reprint: number;
 };
 

@@ -8,6 +8,7 @@ import {
   OrderTypeFilter,
   type OrderTypeFilterValue,
 } from "@/components/pos/OrderTypeFilter";
+import { OwnDaySummaryView } from "@/components/pos/OwnDaySummaryView";
 import { PosOrderListCard } from "@/components/pos/PosOrderListCard";
 import { PosOrderListGrid, PosOrderListGridItem } from "@/components/pos/PosOrderListGrid";
 import { usePosOrderListActions } from "@/components/pos/usePosOrderListActions";
@@ -16,11 +17,13 @@ import { useCallback, useEffect, useState } from "react";
 import { OrderStatus, OrderType } from "@prisma/client";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { waitForPendingOrderDiscard } from "@/lib/pos/discard-empty-order";
-import type { PosOrderListRow } from "@/lib/pos/order-list-row";
+import { orderStatusKey, type PosOrderListRow } from "@/lib/pos/order-list-row";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
+import { ownDayReport, type OwnDaySummary } from "@/lib/pos/own-day-summary";
 import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
 import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
 import type { ReceiptPrintPayload } from "@/lib/pos/receipt-html";
+import { buildReceiptPrintPayload, receiptPrintLabels } from "@/lib/pos/receipt-print-payload";
 import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 
@@ -35,6 +38,7 @@ export default function PosHistoryPage() {
   const visibleOrders = filterByOrderType(orders, typeFilter);
   const [error, setError] = useState<string | null>(null);
   const [daySummary, setDaySummary] = useState<DaySummaryData | null>(null);
+  const [ownSummary, setOwnSummary] = useState<OwnDaySummary | null>(null);
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [printBusy, setPrintBusy] = useState(false);
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
@@ -43,8 +47,15 @@ export default function PosHistoryPage() {
     setError(null);
     try {
       await waitForPendingOrderDiscard();
-      const list = await unikassaInvoke<PosOrderListRow[]>("orders.listToday");
-      setOrders(list);
+      const result = await unikassaInvoke<{ ok: boolean; orders?: PosOrderListRow[]; error?: string }>(
+        "orders.listToday",
+        { actorUserId: readSession()?.id },
+      );
+      if (!result.ok || !result.orders) {
+        setError(result.error ?? "Failed to load");
+        return;
+      }
+      setOrders(result.orders);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load");
     }
@@ -80,18 +91,28 @@ export default function PosHistoryPage() {
     [t],
   );
 
-  function statusLabel(order: PosOrderListRow): string {
-    return order.status === OrderStatus.OPEN
-      ? t("pos.history.badgeOpen")
-      : t("pos.history.badgeClosed");
-  }
-
   async function openDaySummary() {
     const session = readSession();
-    if (session?.role !== "ADMIN") return;
+    if (!session) return;
     setSummaryBusy(true);
     setError(null);
     try {
+      if (session.role !== "ADMIN") {
+        const [own, cfg] = await Promise.all([
+          unikassaInvoke<{ ok: boolean; summary?: OwnDaySummary; error?: string }>(
+            "orders.ownDaySummary",
+            { actorUserId: session.id },
+          ),
+          unikassaInvoke<Record<string, string>>("settings.getAll"),
+        ]);
+        if (!own.ok || !own.summary) {
+          setError(own.error ?? "Failed to load summary");
+          return;
+        }
+        setOwnSummary(own.summary);
+        setSettings(cfg);
+        return;
+      }
       const [result, cfg] = await Promise.all([
         unikassaInvoke<{ ok: boolean; summary?: DaySummaryData; error?: string }>(
           "orders.daySummary",
@@ -112,7 +133,26 @@ export default function PosHistoryPage() {
     }
   }
 
+  function buildOwnSummaryPrintPayload(summary: OwnDaySummary): ReceiptPrintPayload {
+    return {
+      ...buildReceiptPrintPayload({
+        venueName: settings?.venue_name ?? DEFAULT_VENUE_NAME,
+        venueAddress: settings?.venue_address ?? "",
+        cashierName: summary.userName,
+        customerLabel: "",
+        timestamp: new Date(),
+        orderType: OrderType.TABLE,
+        lines: [],
+        totals: { subtotalTmt: 0, serviceFeeTmt: 0, deliveryFeeTmt: 0, totalTmt: 0 },
+        labels: receiptPrintLabels(t),
+        servicePct: "0",
+      }),
+      report: ownDayReport(summary, t, locale),
+    };
+  }
+
   function buildDaySummaryPrintPayload(): ReceiptPrintPayload | null {
+    if (ownSummary) return buildOwnSummaryPrintPayload(ownSummary);
     if (!daySummary || !settings) return null;
     const session = readSession();
     if (!session) return null;
@@ -203,16 +243,14 @@ export default function PosHistoryPage() {
         backHref="/pos/open"
         actions={
           <div className="flex flex-wrap gap-2">
-            {isAdmin ? (
-              <button
-                type="button"
-                className={btnAction}
-                disabled={summaryBusy}
-                onClick={() => void openDaySummary()}
-              >
-                {t("pos.history.printDaySummary")}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={btnAction}
+              disabled={summaryBusy}
+              onClick={() => void openDaySummary()}
+            >
+              {t("pos.history.printDaySummary")}
+            </button>
             <button
               type="button"
               className="min-h-[44px] touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-2 text-base font-medium hover:bg-stone-50"
@@ -232,9 +270,8 @@ export default function PosHistoryPage() {
           <PosOrderListGridItem key={o.id}>
             <PosOrderListCard
               order={o}
-              locale={locale}
               typeLabel={orderTypeLabel}
-              statusLabel={statusLabel(o)}
+              statusLabel={t(orderStatusKey(o.status))}
               t={t}
               onReceipt={() => openReceipt(o.id)}
               onPayClose={o.status === OrderStatus.OPEN ? () => void payClose(o) : undefined}
@@ -253,6 +290,20 @@ export default function PosHistoryPage() {
         onClose={closeReceipt}
         onOrderUpdated={onReceiptOrderUpdated}
       />
+
+      {ownSummary ? (
+        <ReceiptModal
+          open
+          onClose={() => setOwnSummary(null)}
+          title={t("pos.history.daySummaryTitle")}
+          onPrint={() => void handlePrintDaySummary()}
+          onSystemPrint={() => void handleSystemPrintDaySummary()}
+          printBusy={printBusy}
+          printError={error}
+        >
+          <OwnDaySummaryView summary={ownSummary} t={t} locale={locale} />
+        </ReceiptModal>
+      ) : null}
 
       {isAdmin && daySummary ? (
         <ReceiptModal

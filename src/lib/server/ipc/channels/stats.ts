@@ -5,6 +5,7 @@ import { getBusinessDayRange } from "../../../business-day";
 import { getPeriodRanges, STATS_PERIODS } from "../../../stats-period";
 import { cashierDetail, cashierList } from "../cashier-stats";
 import { isActiveAdmin } from "../is-active-admin";
+import { closedOrdersIn } from "../order-period";
 import { dashboardStats } from "../sales-stats";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -27,11 +28,7 @@ export async function handleStatsChannel(
 ): Promise<unknown> {
   switch (channel) {
     case "stats.today": {
-      const { start, end } = getBusinessDayRange();
-      const whereClosedToday = {
-        status: OrderStatus.CLOSED,
-        openedAt: { gte: start, lt: end },
-      } as const;
+      const whereClosedToday = closedOrdersIn(getBusinessDayRange());
       const [closedOrdersToday, sumRow, openOrders] = await Promise.all([
         prisma.order.count({ where: whereClosedToday }),
         prisma.order.aggregate({

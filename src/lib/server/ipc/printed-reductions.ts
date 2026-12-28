@@ -1,6 +1,7 @@
 import type { OrderType, PrismaClient } from "@prisma/client";
 import type { PrintedReductionItem, PrintedReductionRow } from "../../pos/printed-reduction";
 import { audit } from "./audit";
+import { CANCEL_ACTION, type CancelPayload } from "./cancel-order";
 import { PRINT_ACTION, REPRINT_ACTION, printedLines, type PrintedLine } from "./receipt-prints";
 
 const KITCHEN_ACTION = "orders.kitchen_print";
@@ -100,11 +101,11 @@ export async function noteReductionAfterPrint(
   });
 }
 
-/** Orders no admin has checked yet. Items that were added back are left out. */
+/** Reduced and cancelled orders no admin has checked yet. Items that were added back are left out. */
 export async function listPrintedReductions(prisma: PrismaClient): Promise<PrintedReductionRow[]> {
   const rows = await prisma.auditLog.findMany({
     where: {
-      action: { in: [REDUCED_ACTION, REVIEWED_ACTION] },
+      action: { in: [REDUCED_ACTION, CANCEL_ACTION, REVIEWED_ACTION] },
       createdAt: { gte: new Date(Date.now() - LIST_DAYS * 24 * 60 * 60 * 1000) },
     },
     orderBy: { createdAt: "asc" },
@@ -112,8 +113,14 @@ export async function listPrintedReductions(prisma: PrismaClient): Promise<Print
   });
 
   const eventsByOrder = new Map<string, { row: (typeof rows)[number]; payload: ReducedPayload }[]>();
+  const cancelByOrder = new Map<string, { row: (typeof rows)[number]; payload: CancelPayload }>();
   const reviewedAt = new Map<string, number>();
   for (const row of rows) {
+    if (row.action === CANCEL_ACTION) {
+      const payload = JSON.parse(row.payload ?? "{}") as CancelPayload;
+      if (payload.receiptNo !== null) cancelByOrder.set(payload.orderId, { row, payload });
+      continue;
+    }
     const payload = JSON.parse(row.payload ?? "{}") as ReducedPayload;
     if (row.action === REVIEWED_ACTION) {
       reviewedAt.set(payload.orderId, row.createdAt.getTime());
@@ -127,6 +134,9 @@ export async function listPrintedReductions(prisma: PrismaClient): Promise<Print
     const last = events[events.length - 1]!.row.createdAt.getTime();
     if ((reviewedAt.get(orderId) ?? -1) >= last) eventsByOrder.delete(orderId);
   }
+  for (const [orderId, { row }] of cancelByOrder) {
+    if ((reviewedAt.get(orderId) ?? -1) >= row.createdAt.getTime()) cancelByOrder.delete(orderId);
+  }
 
   const orders = await prisma.order.findMany({
     where: { id: { in: [...eventsByOrder.keys()] } },
@@ -139,7 +149,9 @@ export async function listPrintedReductions(prisma: PrismaClient): Promise<Print
   const orderById = new Map(orders.map((o) => [o.id, o]));
 
   const result: PrintedReductionRow[] = [];
-  for (const [orderId, events] of eventsByOrder) {
+  for (const orderId of new Set([...eventsByOrder.keys(), ...cancelByOrder.keys()])) {
+    const events = eventsByOrder.get(orderId) ?? [];
+    const cancel = cancelByOrder.get(orderId);
     const order = orderById.get(orderId);
     const items = new Map<string, PrintedReductionItem>();
     for (const { payload: p } of events) {
@@ -162,14 +174,24 @@ export async function listPrintedReductions(prisma: PrismaClient): Promise<Print
     const missingItems = [...items].filter(
       ([, i]) => Math.max(i.kitchenQty, i.receiptQty) > i.currentQty,
     );
-    if (missingItems.length === 0) continue;
+    if (missingItems.length === 0 && !cancel) continue;
+    const first = cancel?.payload ?? events[0]!.payload;
     const missingKeys = new Set(missingItems.map(([key]) => key));
     result.push({
       orderId,
-      orderType: events[0]!.payload.orderType,
-      tableLabel: events[0]!.payload.tableLabel,
-      orderStatus: order?.status ?? null,
+      orderType: first.orderType,
+      tableLabel: first.tableLabel,
+      orderStatus: cancel ? "CANCELLED" : (order?.status ?? null),
       items: missingItems.map(([, item]) => item),
+      cancel: cancel
+        ? {
+            at: cancel.row.createdAt.toISOString(),
+            userName: cancel.row.user?.displayName ?? "—",
+            reason: cancel.payload.reason,
+            receiptNo: cancel.payload.receiptNo!,
+            totalTmt: cancel.payload.totalTmt,
+          }
+        : null,
       changes: events
         .filter((e) => missingKeys.has(productKey(e.payload)))
         .map(({ row, payload: p }) => ({

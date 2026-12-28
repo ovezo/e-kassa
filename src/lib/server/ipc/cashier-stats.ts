@@ -7,9 +7,11 @@ import {
   type CashierRow,
 } from "../../dashboard-stats";
 import type { PeriodRange, PeriodRanges } from "../../stats-period";
+import { CANCEL_ACTION } from "./cancel-order";
 import { REDUCED_ACTION } from "./printed-reductions";
 import { REPRINT_ACTION } from "./receipt-prints";
-import { closedOrdersIn, rangeInfo, round2, salesByType, sumSales } from "./sales-stats";
+import { closedOrdersIn } from "./order-period";
+import { rangeInfo, round2, salesByType, sumSales } from "./sales-stats";
 
 const REMOVED_ACTION = "orders.remove_line";
 const QTY_ACTION = "orders.update_line_qty";
@@ -30,7 +32,7 @@ type EventPayload = {
   toQty?: number;
   kitchenQty?: number;
   receiptQty?: number;
-  receiptNo?: number;
+  receiptNo?: number | null;
   reason?: string;
   totalTmt?: number;
 };
@@ -57,19 +59,19 @@ function readEntries(logs: AuditLog[]): LogEntry[] {
   });
 }
 
-/** Every user, with sales of the orders they opened and what they changed or printed again. */
+/** Every user, with sales of the orders they closed and what they changed or printed again. */
 export async function cashierList(prisma: PrismaClient, ranges: PeriodRanges): Promise<CashierRow[]> {
   const [users, sales, logs] = await Promise.all([
     prisma.user.findMany({ select: { id: true, displayName: true, active: true } }),
     prisma.order.groupBy({
-      by: ["openedByUserId"],
+      by: ["closedByUserId"],
       where: closedOrdersIn(ranges.current),
       _count: { _all: true },
       _sum: { totalTmt: true },
     }),
     prisma.auditLog.findMany({
       where: {
-        action: { in: [REDUCED_ACTION, REMOVED_ACTION, REPRINT_ACTION] },
+        action: { in: [REDUCED_ACTION, REMOVED_ACTION, CANCEL_ACTION, REPRINT_ACTION] },
         createdAt: createdIn(ranges.current),
       },
       orderBy: { createdAt: "asc" },
@@ -81,7 +83,7 @@ export async function cashierList(prisma: PrismaClient, ranges: PeriodRanges): P
 
   return users
     .map((u) => {
-      const own = sales.find((s) => s.openedByUserId === u.id);
+      const own = sales.find((s) => s.closedByUserId === u.id);
       return {
         userId: u.id,
         displayName: u.displayName,
@@ -90,10 +92,11 @@ export async function cashierList(prisma: PrismaClient, ranges: PeriodRanges): P
         revenueTmt: round2(own?._sum.totalTmt ?? 0),
         reducedAfterPrint: actionCount(u.id, REDUCED_ACTION),
         lineRemoved: actionCount(u.id, REMOVED_ACTION),
+        cancelled: actionCount(u.id, CANCEL_ACTION),
         reprint: actionCount(u.id, REPRINT_ACTION),
       };
     })
-    .filter((r) => r.active || r.count + r.reducedAfterPrint + r.lineRemoved + r.reprint > 0)
+    .filter((r) => r.active || r.count + r.reducedAfterPrint + r.lineRemoved + r.cancelled + r.reprint > 0)
     .sort((a, b) => b.revenueTmt - a.revenueTmt || a.displayName.localeCompare(b.displayName));
 }
 
@@ -118,7 +121,7 @@ export async function cashierDetail(
 
   const ownOrders = (range: PeriodRange) =>
     prisma.order.findMany({
-      where: { ...closedOrdersIn(range), openedByUserId: userId },
+      where: { ...closedOrdersIn(range), closedByUserId: userId },
       select: { type: true, totalTmt: true },
     });
   const [orders, previousOrders, logs] = await Promise.all([
@@ -134,6 +137,7 @@ export async function cashierDetail(
             REMOVED_ACTION,
             QTY_ACTION,
             EMPTIED_ACTION,
+            CANCEL_ACTION,
             REPRINT_ACTION,
             SET_DISCOUNT_ACTION,
             REMOVE_DISCOUNT_ACTION,
@@ -207,8 +211,15 @@ export async function cashierDetail(
       case EMPTIED_ACTION:
         add("orderEmptied", entry);
         break;
+      case CANCEL_ACTION:
+        add("cancelled", entry, {
+          receiptNo: p.receiptNo ?? undefined,
+          reason: p.reason,
+          amountTmt: p.totalTmt,
+        });
+        break;
       case REPRINT_ACTION:
-        add("reprint", entry, { receiptNo: p.receiptNo, reason: p.reason, amountTmt: p.totalTmt });
+        add("reprint", entry, { receiptNo: p.receiptNo ?? undefined, reason: p.reason, amountTmt: p.totalTmt });
         break;
       case LOGIN_ACTION:
         add("login", entry);

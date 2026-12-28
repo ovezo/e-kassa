@@ -1,4 +1,6 @@
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient, Receipt } from "@prisma/client";
+import { OrderStatus } from "@prisma/client";
+import { parseReceiptPrintLimit, RECEIPT_PRINT_LIMIT_SETTINGS } from "../../pos/receipt-print-limit";
 import type { PrintedReceiptRow, ReceiptReprintRow } from "../../pos/receipt-reprint";
 import { audit } from "./audit";
 
@@ -29,26 +31,49 @@ export async function printedLines(
   });
 }
 
-/** Gives the order its receipt number (kept on reprints) before it goes on paper. */
+async function needsReprintReason(prisma: PrismaClient, receipt: Receipt): Promise<boolean> {
+  const setting = await prisma.setting.findUnique({
+    where: { key: RECEIPT_PRINT_LIMIT_SETTINGS[receipt.orderType] },
+  });
+  return receipt.printCount >= parseReceiptPrintLimit(receipt.orderType, setting?.value);
+}
+
+/**
+ * Gives the order its receipt number (kept on reprints) before it goes on paper.
+ * `needsReason`: it was already printed as often as its order type allows without one.
+ */
 export async function prepareReceiptPrint(
   prisma: PrismaClient,
   orderId: string,
-): Promise<{ ok: true; receiptNo: number; printCount: number } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; receiptNo: number; needsReason: boolean }
+  | { ok: false; error: string }
+> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: { table: { select: { label: true } } },
   });
   if (!order) return { ok: false, error: "Order not found" };
+  if (order.status === OrderStatus.CANCELLED) return { ok: false, error: "Order is cancelled" };
 
   const receipt = await prisma.receipt.upsert({
     where: { orderId },
     create: { orderId, orderType: order.type, tableLabel: order.table?.label ?? null },
     update: {},
   });
-  return { ok: true, receiptNo: receipt.no, printCount: receipt.printCount };
+  return { ok: true, receiptNo: receipt.no, needsReason: await needsReprintReason(prisma, receipt) };
 }
 
-/** Records one customer receipt print. Every print after the first needs a reason. */
+/** Number of the customer receipt that is already on paper; null when none was printed. */
+export async function printedReceiptNo(
+  prisma: PrismaClient,
+  orderId: string,
+): Promise<number | null> {
+  const receipt = await prisma.receipt.findUnique({ where: { orderId } });
+  return receipt && receipt.printCount > 0 ? receipt.no : null;
+}
+
+/** Records one customer receipt print. Prints beyond the order type's limit need a reason. */
 export async function recordReceiptPrint(
   prisma: PrismaClient,
   input: {
@@ -66,7 +91,7 @@ export async function recordReceiptPrint(
   const receipt = await prisma.receipt.findUnique({ where: { orderId: input.orderId } });
   if (!receipt) return { ok: false, error: "Receipt not found" };
 
-  const isReprint = receipt.printCount > 0;
+  const isReprint = await needsReprintReason(prisma, receipt);
   const reason = input.reason?.trim();
   if (isReprint && !reason) return { ok: false, error: "Reprint reason is required" };
 
@@ -147,9 +172,9 @@ export async function listPrintedReceipts(
   const page = rows.slice(0, RECEIPTS_PAGE_SIZE);
   const orders = await prisma.order.findMany({
     where: { id: { in: page.map((r) => r.orderId) } },
-    select: { id: true },
+    select: { id: true, status: true },
   });
-  const existing = new Set(orders.map((o) => o.id));
+  const statusById = new Map(orders.map((o) => [o.id, o.status]));
 
   return {
     receipts: page.map((r) => ({
@@ -160,7 +185,8 @@ export async function listPrintedReceipts(
       totalTmt: r.totalTmt,
       printCount: r.printCount,
       lastPrintedAt: (r.lastPrintedAt ?? r.createdAt).toISOString(),
-      orderDeleted: !existing.has(r.orderId),
+      orderDeleted: !statusById.has(r.orderId),
+      orderCancelled: statusById.get(r.orderId) === OrderStatus.CANCELLED,
     })),
     hasMore: rows.length > RECEIPTS_PAGE_SIZE,
   };

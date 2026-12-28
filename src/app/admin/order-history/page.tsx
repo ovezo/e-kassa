@@ -17,7 +17,7 @@ import { OrderStatus, OrderType } from "@prisma/client";
 import { getBusinessDayRange } from "@/lib/business-day";
 import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
-import type { PosOrderListRow } from "@/lib/pos/order-list-row";
+import { orderStatusKey, type PosOrderListRow } from "@/lib/pos/order-list-row";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
 import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
@@ -153,12 +153,6 @@ export default function AdminOrderHistoryPage() {
     },
     [t],
   );
-
-  function statusLabel(order: PosOrderListRow): string {
-    return order.status === OrderStatus.OPEN
-      ? t("pos.history.badgeOpen")
-      : t("pos.history.badgeClosed");
-  }
 
   async function openDaySummary() {
     setSummaryBusy(true);
@@ -367,11 +361,9 @@ export default function AdminOrderHistoryPage() {
             <PosOrderListGridItem key={o.id}>
               <PosOrderListCard
                 order={o}
-                locale={locale}
                 typeLabel={orderTypeLabel}
-                statusLabel={statusLabel(o)}
+                statusLabel={t(orderStatusKey(o.status))}
                 t={t}
-                showCashier
                 onReceipt={() => openReceipt(o.id)}
                 onPayClose={
                   !IS_CLOUD_PANEL && o.status === OrderStatus.OPEN

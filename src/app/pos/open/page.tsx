@@ -14,11 +14,10 @@ import { useCallback, useEffect, useState } from "react";
 import { OrderType } from "@prisma/client";
 import { unikassaInvoke } from "@/lib/electron-api";
 import type { PosOrderListRow } from "@/lib/pos/order-list-row";
-import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
+import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
 export default function PosOpenOrdersPage() {
   const t = useTranslations();
-  const { locale } = useLocale();
   const [orders, setOrders] = useState<PosOrderListRow[]>([]);
   const [typeFilter, setTypeFilter] = useState<OrderTypeFilterValue>("ALL");
   const visibleOrders = filterByOrderType(orders, typeFilter);
@@ -84,7 +83,6 @@ export default function PosOpenOrdersPage() {
           <PosOrderListGridItem key={o.id}>
             <PosOrderListCard
               order={o}
-              locale={locale}
               typeLabel={typeLabel}
               statusLabel={t("pos.open.badge")}
               t={t}

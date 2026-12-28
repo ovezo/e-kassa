@@ -1,15 +1,38 @@
 import type { OrderStatus, OrderType } from "@prisma/client";
 import type { DiscountType } from "./discount";
 
-export type PosOrderListRow = {
+/** Dictionary key for the status badge of an order. */
+export function orderStatusKey(status: OrderStatus): string {
+  switch (status) {
+    case "OPEN":
+      return "pos.history.badgeOpen";
+    case "CLOSED":
+      return "pos.history.badgeClosed";
+    case "CANCELLED":
+      return "pos.history.badgeCancelled";
+  }
+}
+
+export type OrderPeopleFields = {
+  status: OrderStatus;
+  openedAt: string;
+  openedBy?: { id: string; displayName: string };
+  closedAt?: string | null;
+  /** Null on open orders, and on old ones whose log entry is missing. */
+  closedByName?: string | null;
+  cancelledAt?: string | null;
+  cancelledByName?: string | null;
+};
+
+export type PosOrderListRow = OrderPeopleFields & {
   id: string;
   type: OrderType;
   status: OrderStatus;
   openedAt: string;
-  closedAt?: string | null;
   totalTmt: number;
   table: { id: string; label: string } | null;
-  openedBy?: { id: string; displayName: string };
+  closedByUserId?: string | null;
+  cancelledByUserId?: string | null;
   lines: Array<{ productName: string; qty: number }>;
 };
 
@@ -18,7 +41,9 @@ export type PosOrderDetail = {
   type: OrderType;
   status: OrderStatus;
   openedAt: string;
+  openedBy: { id: string; displayName: string };
   closedAt: string | null;
+  closedByName: string | null;
   table: { id: string; label: string } | null;
   lines: Array<{
     id: string;
@@ -35,4 +60,7 @@ export type PosOrderDetail = {
   discountValue: number;
   discountTmt: number;
   totalTmt: number;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  cancelledByName: string | null;
 };

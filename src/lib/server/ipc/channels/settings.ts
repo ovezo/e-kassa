@@ -1,10 +1,18 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import {
-  REPRINT_REASON_PRESET_MAX_LENGTH,
-  REPRINT_REASONS_MAX_COUNT,
-  REPRINT_REASONS_SETTING,
-} from "../../../pos/reprint-reasons";
+  REASON_KINDS,
+  REASON_PRESET_MAX_LENGTH,
+  REASON_PRESET_SETTINGS,
+  REASON_PRESETS_MAX_COUNT,
+} from "../../../pos/reason-presets";
+import {
+  isValidReceiptPrintLimit,
+  RECEIPT_PRINT_LIMIT_DEFAULTS,
+  RECEIPT_PRINT_LIMIT_MAX,
+  RECEIPT_PRINT_LIMIT_MIN,
+  RECEIPT_PRINT_LIMIT_SETTINGS,
+} from "../../../pos/receipt-print-limit";
 import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
 import { isActiveAdmin } from "../is-active-admin";
@@ -22,6 +30,9 @@ const DEFAULTS: Record<string, string> = {
   venue_address: "",
   receipt_footer: "NOŞ BOLSUN !",
   receipt_logo_width_percent: "60",
+  [RECEIPT_PRINT_LIMIT_SETTINGS.TABLE]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TABLE),
+  [RECEIPT_PRINT_LIMIT_SETTINGS.TAKEAWAY_PICKUP]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TAKEAWAY_PICKUP),
+  [RECEIPT_PRINT_LIMIT_SETTINGS.TAKEAWAY_DELIVERY]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TAKEAWAY_DELIVERY),
   /** Optional; partial match. Empty = auto-detect XP-Q80H / Xprinter. */
   receipt_printer_name: "Q80H",
 };
@@ -56,14 +67,23 @@ export async function handleSettingsChannel(
         })
         .safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
-      if (parsed.data.key === REPRINT_REASONS_SETTING) {
-        return { ok: false as const, error: "Use settings.setReprintReasons" };
+      if (Object.values(REASON_PRESET_SETTINGS).includes(parsed.data.key)) {
+        return { ok: false as const, error: "Use settings.setReasonPresets" };
       }
       if (parsed.data.key === "receipt_logo_width_percent") {
         const n = Number.parseInt(parsed.data.value.trim(), 10);
         if (!Number.isFinite(n) || n < 10 || n > 100) {
           return { ok: false as const, error: "Width must be between 10 and 100" };
         }
+      }
+      if (
+        Object.values(RECEIPT_PRINT_LIMIT_SETTINGS).includes(parsed.data.key) &&
+        !isValidReceiptPrintLimit(parsed.data.value)
+      ) {
+        return {
+          ok: false as const,
+          error: `Print limit must be between ${RECEIPT_PRINT_LIMIT_MIN} and ${RECEIPT_PRINT_LIMIT_MAX}`,
+        };
       }
       await prisma.setting.upsert({
         where: { key: parsed.data.key },
@@ -78,31 +98,33 @@ export async function handleSettingsChannel(
       });
       return { ok: true as const };
     }
-    case "settings.setReprintReasons": {
+    case "settings.setReasonPresets": {
       const parsed = z
         .object({
+          kind: z.enum(REASON_KINDS),
           reasons: z
-            .array(z.string().trim().min(1).max(REPRINT_REASON_PRESET_MAX_LENGTH))
-            .max(REPRINT_REASONS_MAX_COUNT),
+            .array(z.string().trim().min(1).max(REASON_PRESET_MAX_LENGTH))
+            .max(REASON_PRESETS_MAX_COUNT),
           actorUserId: z.string(),
         })
         .safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
-      const { reasons, actorUserId } = parsed.data;
+      const { kind, reasons, actorUserId } = parsed.data;
       if (!(await isActiveAdmin(prisma, actorUserId))) {
         return { ok: false as const, error: "Forbidden" };
       }
+      const key = REASON_PRESET_SETTINGS[kind];
       const value = JSON.stringify(reasons);
       await prisma.setting.upsert({
-        where: { key: REPRINT_REASONS_SETTING },
-        create: { key: REPRINT_REASONS_SETTING, value },
+        where: { key },
+        create: { key, value },
         update: { value },
       });
       await audit(prisma, {
         userId: actorUserId,
-        action: "settings.setReprintReasons",
+        action: "settings.setReasonPresets",
         entity: "Setting",
-        payload: { reasons },
+        payload: { kind, reasons },
       });
       return { ok: true as const };
     }

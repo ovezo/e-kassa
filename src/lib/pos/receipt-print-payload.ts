@@ -54,6 +54,7 @@ export function buildReceiptPrintPayload(input: {
   totals: ReceiptTotals;
   labels: ReceiptPrintLabels;
   servicePct: string;
+  cancelReason?: string;
 }): ReceiptPrintPayload {
   return {
     venueName: input.venueName,
@@ -67,5 +68,6 @@ export function buildReceiptPrintPayload(input: {
     totals: input.totals,
     labels: input.labels,
     servicePct: input.servicePct,
+    cancelReason: input.cancelReason,
   };
 }

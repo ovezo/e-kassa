@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { OrderStatus, OrderType } from "@prisma/client";
+import { OrderStatus, OrderType, Role } from "@prisma/client";
 import { z } from "zod";
 import { getBusinessDayRange } from "../../../business-day";
 import {
@@ -11,7 +11,10 @@ import { calcDiscountTmt, isValidDiscount } from "../../../pos/discount";
 import { REPRINT_REASON_MAX_LENGTH } from "../../../pos/receipt-reprint";
 import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
+import { cancelOrder } from "../cancel-order";
 import { isActiveAdmin } from "../is-active-admin";
+import { allOrdersIn, closedOrdersIn } from "../order-period";
+import { ownDaySummary, visibleToCashier } from "../own-orders";
 import {
   listPrintedReductions,
   noteReductionAfterPrint,
@@ -22,6 +25,7 @@ import {
   listPrintedReceipts,
   listReceiptReprints,
   prepareReceiptPrint,
+  printedReceiptNo,
   recordReceiptPrint,
 } from "../receipt-prints";
 import {
@@ -118,7 +122,17 @@ const removeLineSchema = z.object({
 
 const closeSchema = z.object({
   orderId: z.string(),
-  actorUserId: z.string().optional(),
+  actorUserId: z.string(),
+});
+
+const ownListSchema = z.object({
+  actorUserId: z.string(),
+});
+
+const cancelSchema = z.object({
+  orderId: z.string(),
+  actorUserId: z.string(),
+  reason: z.string().trim().min(1).max(REPRINT_REASON_MAX_LENGTH),
 });
 
 const setServiceFeeWaivedSchema = z.object({
@@ -356,10 +370,18 @@ export async function handleOrdersChannel(
       return orders;
     }
 
+    /** Admins see every order of today, cashiers only what visibleToCashier allows. */
     case "orders.listToday": {
+      const parsed = ownListSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const user = await prisma.user.findUnique({ where: { id: parsed.data.actorUserId } });
+      if (!user?.active) return { ok: false as const, error: "Invalid user" };
       const { start, end } = getBusinessDayRange();
       const orders = await prisma.order.findMany({
-        where: { openedAt: { gte: start, lt: end } },
+        where:
+          user.role === Role.ADMIN
+            ? allOrdersIn({ start, end })
+            : visibleToCashier(user.id, { start, end }),
         orderBy: { openedAt: "desc" },
         include: {
           table: { select: { id: true, label: true } },
@@ -367,7 +389,16 @@ export async function handleOrdersChannel(
           lines: { select: { productName: true, qty: true }, orderBy: { createdAt: "asc" } },
         },
       });
-      return orders;
+      return { ok: true as const, orders };
+    }
+
+    case "orders.ownDaySummary": {
+      const parsed = ownListSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const user = await prisma.user.findUnique({ where: { id: parsed.data.actorUserId } });
+      if (!user?.active) return { ok: false as const, error: "Invalid user" };
+      const { start, end } = getBusinessDayRange();
+      return { ok: true as const, summary: await ownDaySummary(prisma, user, { start, end }) };
     }
 
     case "orders.listByDateRange": {
@@ -382,7 +413,7 @@ export async function handleOrdersChannel(
       }
       
       const orders = await prisma.order.findMany({
-        where: { openedAt: { gte: startDate, lt: endDate } },
+        where: allOrdersIn({ start: startDate, end: endDate }),
         orderBy: { openedAt: "desc" },
         include: {
           table: { select: { id: true, label: true } },
@@ -408,10 +439,7 @@ export async function handleOrdersChannel(
       }
       
       const orders = await prisma.order.findMany({
-        where: {
-          status: OrderStatus.CLOSED,
-          openedAt: { gte: startDate, lt: endDate },
-        },
+        where: closedOrdersIn({ start: startDate, end: endDate }),
         include: { lines: true },
       });
 
@@ -486,10 +514,7 @@ export async function handleOrdersChannel(
       }
       const { start, end } = getBusinessDayRange();
       const orders = await prisma.order.findMany({
-        where: {
-          status: OrderStatus.CLOSED,
-          openedAt: { gte: start, lt: end },
-        },
+        where: closedOrdersIn({ start, end }),
         include: { lines: true },
       });
 
@@ -826,6 +851,13 @@ export async function handleOrdersChannel(
       return prepareReceiptPrint(prisma, parsed.data.orderId);
     }
 
+    /** For the cancel slip: unlike prepareReceiptPrint, it never gives out a number. */
+    case "orders.printedReceiptNo": {
+      const parsed = prepareReceiptPrintSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      return { ok: true as const, receiptNo: await printedReceiptNo(prisma, parsed.data.orderId) };
+    }
+
     case "orders.listReceipts": {
       const parsed = listReceiptsSchema.safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
@@ -871,6 +903,9 @@ export async function handleOrdersChannel(
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
       const { orderId, actorUserId } = parsed.data;
 
+      const user = await prisma.user.findUnique({ where: { id: actorUserId } });
+      if (!user?.active) return { ok: false as const, error: "Invalid user" };
+
       const order = await prisma.order.findUnique({
         where: { id: orderId },
         include: { lines: true },
@@ -888,6 +923,8 @@ export async function handleOrdersChannel(
         data: {
           status: OrderStatus.CLOSED,
           closedAt: new Date(),
+          closedByUserId: user.id,
+          closedByName: user.displayName,
         },
         include: orderInclude,
       });
@@ -898,6 +935,23 @@ export async function handleOrdersChannel(
         payload: { orderId, totalTmt: closed.totalTmt },
       });
       return { ok: true as const, order: closed };
+    }
+
+    case "orders.cancel": {
+      const parsed = cancelSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const open = await prisma.order.count({
+        where: { id: parsed.data.orderId, status: OrderStatus.OPEN },
+      });
+      if (open === 0) return { ok: false as const, error: "Order not found or not open" };
+      await recalcOrderTotals(prisma, parsed.data.orderId);
+      const result = await cancelOrder(prisma, parsed.data);
+      if (!result.ok) return result;
+      const cancelled = await prisma.order.findUnique({
+        where: { id: parsed.data.orderId },
+        include: orderInclude,
+      });
+      return { ok: true as const, order: cancelled };
     }
 
     case "orders.discardIfEmpty": {

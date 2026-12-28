@@ -26,6 +26,17 @@ export type ReceiptPrintLogo = {
   widthPercent: number;
 };
 
+/** A list of receipts with totals, printed in place of the items. */
+export type PrintReport = {
+  title: string;
+  period: string;
+  sections: {
+    title: string;
+    totalTmt: number;
+    rows: { name: string; amountTmt: number; note?: string; detail: string }[];
+  }[];
+};
+
 export type ReceiptPrintPayload = {
   venueName: string;
   venueAddress: string;
@@ -43,6 +54,10 @@ export type ReceiptPrintPayload = {
   receiptNo?: number;
   /** Kitchen ticket: headed KITCHEN, items and quantities only, no money. */
   kitchen?: boolean;
+  /** Cancel slip: headed CANCELLED, with the reason. */
+  cancelReason?: string;
+  /** A cashier's day summary; `lines` and `totals` are not printed then. */
+  report?: PrintReport;
 };
 
 function escapeHtml(s: string): string {
@@ -93,6 +108,23 @@ function kitchenItemsTable(p: ReceiptPrintPayload): string {
     </thead>
     <tbody>${rows}</tbody>
   </table>`;
+}
+
+function reportBlock(report: PrintReport): string {
+  const line = (cls: string, name: string, amountTmt: number) =>
+    `<div class="report-line ${cls}"><span>${escapeHtml(name)}</span><span>${formatReceiptAmount(amountTmt)}</span></div>`;
+  return report.sections
+    .map(
+      (s) => `${line("report-head", s.title, s.totalTmt)}
+  ${s.rows
+    .map(
+      (r) => `<div class="report-row">${line("", r.name, r.amountTmt)}${
+        r.note ? `<div class="report-note">${escapeHtml(r.note)}</div>` : ""
+      }<div class="report-detail">${escapeHtml(r.detail)}</div></div>`,
+    )
+    .join("")}`,
+    )
+    .join("");
 }
 
 /** Thermal-friendly HTML for browser / system print. */
@@ -150,12 +182,24 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
       ? `<div class="center receipt-no">${escapeHtml(p.labels.receiptNo)} ${p.receiptNo}</div>`
       : "";
 
+  const cancelBlock = p.cancelReason
+    ? `<div class="center cancel-title">CANCELLED</div>
+  <div class="cancel-reason">${escapeHtml(p.labels.bellik)}: <b>${escapeHtml(p.cancelReason)}</b></div>`
+    : "";
+
   const headerBlock = p.kitchen
     ? `<div class="center venue kitchen-title">KITCHEN</div>`
     : `<div class="center venue">${escapeHtml(p.venueName)}</div>
-  <div class="center address">${escapeHtml(p.venueAddress)}</div>${receiptNoBlock}`;
+  <div class="center address">${escapeHtml(p.venueAddress)}</div>${receiptNoBlock}${cancelBlock}${
+        p.report
+          ? `<div class="center report-title">${escapeHtml(p.report.title)}</div>
+  <div class="center report-period">${escapeHtml(p.report.period)}</div>`
+          : ""
+      }`;
 
-  const itemsBlock = p.kitchen
+  const itemsBlock = p.report
+    ? reportBlock(p.report)
+    : p.kitchen
     ? kitchenItemsTable(p)
     : `<table class="items">
     <thead>
@@ -173,7 +217,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     </tbody>
   </table>
 
-  <div class="footer">${escapeHtml(p.labels.footer)}</div>`;
+  ${p.cancelReason ? "" : `<div class="footer">${escapeHtml(p.labels.footer)}</div>`}`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -297,6 +341,46 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     font-weight: bold;
     margin: 0 0 6px;
   }
+  .cancel-title {
+    font-size: 20px;
+    font-weight: bold;
+    border: 2px solid #000;
+    margin: 0 0 6px;
+  }
+  .cancel-reason {
+    margin: 0 0 6px;
+    overflow-wrap: anywhere;
+  }
+  .report-title {
+    font-size: 15px;
+    font-weight: bold;
+  }
+  .report-period { margin: 0 0 6px; }
+  .report-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .report-line span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .report-line span:last-child { white-space: nowrap; }
+  .report-head {
+    font-size: 14px;
+    font-weight: bold;
+    border-bottom: 2px solid #000;
+    margin-top: 8px;
+  }
+  .report-row {
+    border-bottom: 1px solid #000;
+    padding: 2px 0;
+    break-inside: avoid;
+  }
+  .report-row .report-line,
+  .report-note { font-weight: bold; }
+  .report-note { overflow-wrap: anywhere; }
+  .report-detail { font-size: 11px; }
   .kitchen-title {
     font-size: 20px;
     margin-bottom: 6px;
@@ -336,7 +420,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
       ${metaPair(p.labels.kassir, p.cashierName)}
       ${metaPair(p.labels.wagt, formatReceiptPrintTime(p.timestamp))}
     </tr>
-    ${metaCustomerRow}
+    ${p.report ? "" : metaCustomerRow}
     ${bellikRow}
   </table>
 

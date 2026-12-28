@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { OrderStatus, OrderType } from "@prisma/client";
 import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
-import { formatOrderListDateTime } from "@/lib/format-datetime";
 import { formatTmt } from "@/lib/format-money";
 import { formatOrderCardItemsSummary } from "@/lib/pos/order-items-summary";
 import type { PosOrderListRow } from "@/lib/pos/order-list-row";
+import { OrderPeople } from "./OrderPeople";
 import { OrderTypeIcon, orderTypeIconWrapClass } from "./order-type-icons";
 import { posBtnPrimary, posBtnReceipt } from "./pos-order-buttons";
 
 export type PosOrderListCardProps = {
   order: PosOrderListRow;
-  locale: string;
   typeLabel: (type: OrderType) => string;
   statusLabel: string;
   t: (key: string, params?: Record<string, string>) => string;
@@ -20,12 +19,10 @@ export type PosOrderListCardProps = {
   onPayClose?: () => void;
   receiptBusy?: boolean;
   payCloseBusy?: boolean;
-  showCashier?: boolean;
 };
 
 export function PosOrderListCard({
   order,
-  locale,
   typeLabel,
   statusLabel,
   t,
@@ -33,11 +30,9 @@ export function PosOrderListCard({
   onPayClose,
   receiptBusy = false,
   payCloseBusy = false,
-  showCashier = false,
 }: PosOrderListCardProps) {
   const hasLines = order.lines.length > 0;
   const isOpen = order.status === OrderStatus.OPEN;
-  const dateLabel = formatOrderListDateTime(order.openedAt, locale);
   const actionsBusy = receiptBusy || payCloseBusy;
   const orderAriaLabel = order.table
     ? `${typeLabel(order.type)} · ${order.table.label}`
@@ -72,7 +67,9 @@ export function PosOrderListCard({
               className={
                 isOpen
                   ? "rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-950"
-                  : "rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-800"
+                  : order.status === OrderStatus.CANCELLED
+                    ? "rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-900"
+                    : "rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-800"
               }
             >
               {statusLabel}
@@ -82,12 +79,13 @@ export function PosOrderListCard({
         <p className="mt-2 min-w-0 text-sm text-stone-600 line-clamp-2">
           {formatOrderCardItemsSummary(order.lines, t)}
         </p>
-        {showCashier && order.openedBy ? (
-          <p className="mt-1 truncate text-sm text-stone-500">{order.openedBy.displayName}</p>
-        ) : null}
-        <div className="mt-auto pt-2 flex items-end justify-between">
-          <p className="text-xl font-bold text-stone-900">{formatTmt(order.totalTmt)}</p>
-          <span className="text-xs tabular-nums text-stone-500 mb-1">{dateLabel}</span>
+        <div className="mt-2">
+          <OrderPeople order={order} />
+        </div>
+        <div className="mt-auto pt-2">
+          <p
+            className={`text-xl font-bold ${order.status === OrderStatus.CANCELLED ? "text-stone-500 line-through" : "text-stone-900"}`}
+          >{formatTmt(order.totalTmt)}</p>
         </div>
       </div>
 

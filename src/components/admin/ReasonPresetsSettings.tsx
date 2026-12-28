@@ -4,40 +4,43 @@ import { useState } from "react";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import {
-  REPRINT_REASON_PRESET_MAX_LENGTH,
-  REPRINT_REASONS_MAX_COUNT,
-  reprintReasons,
-} from "@/lib/pos/reprint-reasons";
+  REASON_PRESET_MAX_LENGTH,
+  REASON_PRESETS_MAX_COUNT,
+  reasonPresets,
+  type ReasonKind,
+} from "@/lib/pos/reason-presets";
 
-type ReprintReasonsSettingsProps = {
+type ReasonPresetsSettingsProps = {
+  kind: ReasonKind;
   settings: Record<string, string>;
   actorUserId?: string;
   onError: (message: string | null) => void;
   onReload: () => Promise<void>;
 };
 
-/** Admin list of the quick reasons offered when a receipt is printed again. */
-export function ReprintReasonsSettings({
+/** Admin list of the quick reasons offered when a receipt is printed again or an order is cancelled. */
+export function ReasonPresetsSettings({
+  kind,
   settings,
   actorUserId,
   onError,
   onReload,
-}: ReprintReasonsSettingsProps) {
+}: ReasonPresetsSettingsProps) {
   const t = useTranslations();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const reasons = reprintReasons(settings, t);
+  const reasons = reasonPresets(kind, settings, t);
   const trimmed = draft.trim();
   const isDuplicate = reasons.some((r) => r.toLowerCase() === trimmed.toLowerCase());
-  const isFull = reasons.length >= REPRINT_REASONS_MAX_COUNT;
+  const isFull = reasons.length >= REASON_PRESETS_MAX_COUNT;
 
   async function save(next: string[]): Promise<boolean> {
     setBusy(true);
     onError(null);
     try {
       const res = await unikassaInvoke<{ ok: boolean; error?: string }>(
-        "settings.setReprintReasons",
-        { reasons: next, actorUserId },
+        "settings.setReasonPresets",
+        { kind, reasons: next, actorUserId },
       );
       if (!res.ok) {
         onError(res.error ?? t("admin.settings.errSave"));
@@ -55,8 +58,8 @@ export function ReprintReasonsSettings({
 
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 className="text-lg font-medium text-stone-800">{t("admin.settings.reprintReasons")}</h2>
-      <p className="mt-1 text-sm text-stone-500">{t("admin.settings.reprintReasonsHint")}</p>
+      <h2 className="text-lg font-medium text-stone-800">{t(`admin.settings.${kind}Reasons`)}</h2>
+      <p className="mt-1 text-sm text-stone-500">{t(`admin.settings.${kind}ReasonsHint`)}</p>
 
       {reasons.length > 0 ? (
         <ul className="mt-4 divide-y divide-stone-100 rounded-xl border border-stone-200">
@@ -91,7 +94,7 @@ export function ReprintReasonsSettings({
       >
         <input
           value={draft}
-          maxLength={REPRINT_REASON_PRESET_MAX_LENGTH}
+          maxLength={REASON_PRESET_MAX_LENGTH}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t("admin.settings.reprintReasonNew")}
           aria-label={t("admin.settings.reprintReasonNew")}
@@ -110,7 +113,7 @@ export function ReprintReasonsSettings({
       ) : null}
       {isFull ? (
         <p className="mt-2 text-sm text-stone-500">
-          {t("admin.settings.reprintReasonsFull", { max: String(REPRINT_REASONS_MAX_COUNT) })}
+          {t("admin.settings.reprintReasonsFull", { max: String(REASON_PRESETS_MAX_COUNT) })}
         </p>
       ) : null}
     </section>

@@ -24,7 +24,7 @@ const PANEL_CHANNELS = new Set([
   "tables.reorder",
   "settings.getAll",
   "settings.set",
-  "settings.setReprintReasons",
+  "settings.setReasonPresets",
   "settings.getReceiptLogo",
   "stats.today",
   "stats.dashboard",
