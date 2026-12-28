@@ -2,6 +2,7 @@
 
 import { ReasonPresetsSettings } from "@/components/admin/ReasonPresetsSettings";
 import { ReceiptPrintLimitSettings } from "@/components/admin/ReceiptPrintLimitSettings";
+import { ReceiptTemplateSettings } from "@/components/admin/ReceiptTemplateSettings";
 import { RemoteSyncSettings } from "@/components/admin/RemoteSyncSettings";
 import { PageHeader } from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -109,6 +110,12 @@ export default function AdminSettingsPage() {
               )}
             </div>
           </section>
+          <ReceiptTemplateSettings
+            settings={settings}
+            actorUserId={actorId}
+            onError={setError}
+            onReload={load}
+          />
           <ReceiptPrintLimitSettings
             settings={settings}
             actorUserId={actorId}

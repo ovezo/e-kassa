@@ -21,6 +21,7 @@ import {
   receiptCustomerLabel,
   receiptPrintLabels,
 } from "@/lib/pos/receipt-print-payload";
+import { parseReceiptTemplate, RECEIPT_TEMPLATE_SETTING } from "@/lib/pos/receipt-template";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { DELIVERY_FEE_STEP_TMT } from "@/lib/pos/delivery-fee";
 import type { DiscountType } from "@/lib/pos/discount";
@@ -291,6 +292,7 @@ export function OrderReceiptDialog({ orderId, onClose, onOrderUpdated }: OrderRe
       labels,
       servicePct,
       cancelReason: order.cancelReason ?? undefined,
+      template: parseReceiptTemplate(settings?.[RECEIPT_TEMPLATE_SETTING]),
     });
   }
 

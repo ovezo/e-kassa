@@ -16,6 +16,12 @@ export function formatReceiptPrintTime(iso: string): string {
   return `${h}:${m}:${s}`;
 }
 
+/** Print time on a receipt: `2026-05-15 19:33` */
+export function formatReceiptPrintedAt(iso: string): string {
+  const [day, month, year] = formatReceiptPrintDate(iso).split(".");
+  return `${year}-${month}-${day} ${formatReceiptPrintTime(iso).slice(0, 5)}`;
+}
+
 /** Date/time for order list cards (no seconds). */
 export function formatOrderListDateTime(iso: string, locale: string): string {
   const tag = locale === "ru" ? "ru-RU" : "en-GB";

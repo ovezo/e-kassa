@@ -1,7 +1,10 @@
 import { OrderType } from "@prisma/client";
 import { formatReceiptPrintDate, formatReceiptPrintTime } from "../format-datetime";
 import { formatReceiptAmount } from "../format-money";
+import { escapeHtml, RECEIPT_PAGE_CSS } from "./receipt-html-shared";
+import { buildLinesReceiptHtml } from "./receipt-lines-html";
 import type { ReceiptLine, ReceiptTotals } from "./receipt-print";
+import type { ReceiptTemplate } from "./receipt-template";
 
 export type ReceiptPrintLabels = {
   kassir: string;
@@ -58,15 +61,10 @@ export type ReceiptPrintPayload = {
   cancelReason?: string;
   /** A cashier's day summary; `lines` and `totals` are not printed then. */
   report?: PrintReport;
+  /** Layout of customer receipts and cancel slips; kitchen tickets and summaries have one layout. */
+  template?: ReceiptTemplate;
+  printedAt?: string;
 };
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 function metaPair(label: string, value: string): string {
   return `<td class="meta-label">${escapeHtml(label)}</td><td class="meta-value">${escapeHtml(value)}</td>`;
@@ -81,8 +79,8 @@ function itemRow(name: string, qty: string, price: string, total: string): strin
   </tr>`;
 }
 
-function summaryRow(name: string, priceCol: string, totalTmt: number): string {
-  return `<tr class="summary-row">
+function summaryRow(name: string, priceCol: string, totalTmt: number, cls = ""): string {
+  return `<tr class="summary-row ${cls}">
     <td class="col-name">${escapeHtml(name)}</td>
     <td class="col-qty"></td>
     <td class="col-price">${escapeHtml(priceCol)}</td>
@@ -129,6 +127,8 @@ function reportBlock(report: PrintReport): string {
 
 /** Thermal-friendly HTML for browser / system print. */
 export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
+  if (p.template === "lines" && !p.kitchen && !p.report) return buildLinesReceiptHtml(p);
+
   const itemsBody = p.lines
     .map((l) =>
       itemRow(
@@ -155,10 +155,10 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
   const discountTmt = p.totals.discountTmt ?? 0;
   if (discountTmt > 0) {
     const pct = p.totals.discountPercent;
-    feeRows.push(summaryRow(p.labels.arzanladys, pct ? `${pct}%` : "", -discountTmt));
+    feeRows.push(summaryRow(p.labels.arzanladys, pct ? `${pct}%` : "", -discountTmt, "discount-row"));
   }
 
-  const grandTotalRow = summaryRow(p.labels.grandTotal, "", p.totals.totalTmt);
+  const grandTotalRow = summaryRow(p.labels.grandTotal, "", p.totals.totalTmt, "grand-total-row");
 
   const bellikRow =
     p.note.trim().length > 0
@@ -225,23 +225,11 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
 <meta charset="utf-8">
 <title>Receipt</title>
 <style>
-  * { box-sizing: border-box; }
-   @page {
-    size: 80mm auto;
-    margin: 0;
-  }
+  ${RECEIPT_PAGE_CSS}
   body {
     font-family: Calibri, "Segoe UI", Arial, Helvetica, sans-serif;
     font-size: 12px;
     line-height: 1.35;
-    width: 80mm;
-    max-width: 80mm;
-    margin: 0;
-    padding: 0 0 3mm 0;
-    color: #000;
-    overflow: visible;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
   .center { text-align: center; }
   .receipt-logo-wrap {
@@ -295,14 +283,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     font-size: 12px;
     line-height: 1.15;
   }
-  tr.summary-row td,
-  tr:last-child td.col-name {
-    font-weight: bold;
-  }
-  tr:last-child td.col-total {
-    font-size: 15px;
-    font-weight: bold;
-  }
+  tr.summary-row td { font-weight: bold; }
   td.col-name,
   th.col-name {
     text-align: left;
@@ -336,6 +317,8 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     font-size: 11px;
     padding-right: 1px;
   }
+  tr.discount-row td { font-size: 14px; }
+  tr.grand-total-row td { font-size: 15px; }
   .receipt-no {
     font-size: 14px;
     font-weight: bold;
@@ -400,14 +383,6 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
     font-size: 15px;
     font-weight: bold;
     letter-spacing: 0.02em;
-  }
-  @media print {
-    body {
-      width: 80mm;
-      max-width: 80mm;
-      font-size: 12px;
-      padding: 0 0 3mm 0;
-    }
   }
 </style>
 </head>

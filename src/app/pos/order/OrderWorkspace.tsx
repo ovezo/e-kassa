@@ -31,6 +31,7 @@ import {
   receiptCustomerLabel,
   receiptPrintLabels,
 } from "@/lib/pos/receipt-print-payload";
+import { parseReceiptTemplate, RECEIPT_TEMPLATE_SETTING } from "@/lib/pos/receipt-template";
 import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
@@ -694,6 +695,7 @@ export function OrderWorkspace() {
       labels,
       servicePct,
       cancelReason: order.cancelReason ?? undefined,
+      template: parseReceiptTemplate(settings?.[RECEIPT_TEMPLATE_SETTING]),
     });
   }
 

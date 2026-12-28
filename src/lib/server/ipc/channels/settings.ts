@@ -13,6 +13,11 @@ import {
   RECEIPT_PRINT_LIMIT_MIN,
   RECEIPT_PRINT_LIMIT_SETTINGS,
 } from "../../../pos/receipt-print-limit";
+import {
+  DEFAULT_RECEIPT_TEMPLATE,
+  isReceiptTemplate,
+  RECEIPT_TEMPLATE_SETTING,
+} from "../../../pos/receipt-template";
 import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
 import { isActiveAdmin } from "../is-active-admin";
@@ -30,6 +35,7 @@ const DEFAULTS: Record<string, string> = {
   venue_address: "",
   receipt_footer: "NOŞ BOLSUN !",
   receipt_logo_width_percent: "60",
+  [RECEIPT_TEMPLATE_SETTING]: DEFAULT_RECEIPT_TEMPLATE,
   [RECEIPT_PRINT_LIMIT_SETTINGS.TABLE]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TABLE),
   [RECEIPT_PRINT_LIMIT_SETTINGS.TAKEAWAY_PICKUP]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TAKEAWAY_PICKUP),
   [RECEIPT_PRINT_LIMIT_SETTINGS.TAKEAWAY_DELIVERY]: String(RECEIPT_PRINT_LIMIT_DEFAULTS.TAKEAWAY_DELIVERY),
@@ -75,6 +81,9 @@ export async function handleSettingsChannel(
         if (!Number.isFinite(n) || n < 10 || n > 100) {
           return { ok: false as const, error: "Width must be between 10 and 100" };
         }
+      }
+      if (parsed.data.key === RECEIPT_TEMPLATE_SETTING && !isReceiptTemplate(parsed.data.value)) {
+        return { ok: false as const, error: "Unknown receipt template" };
       }
       if (
         Object.values(RECEIPT_PRINT_LIMIT_SETTINGS).includes(parsed.data.key) &&

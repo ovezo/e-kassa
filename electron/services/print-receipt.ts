@@ -194,7 +194,7 @@ async function trySilentPrint(
         vertical: THERMAL_DPI,
       },
 
-      scaleFactor: 85,
+      scaleFactor: 100,
     },
 
     {
@@ -218,7 +218,7 @@ async function trySilentPrint(
         vertical: THERMAL_DPI,
       },
 
-      scaleFactor: 85,
+      scaleFactor: 100,
     },
 
     {
@@ -233,7 +233,7 @@ async function trySilentPrint(
         height: 200000,
       },
 
-      scaleFactor: 85,
+      scaleFactor: 100,
     },
   ];
 

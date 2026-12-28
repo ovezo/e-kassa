@@ -5,6 +5,7 @@ import { logPrint } from "../services/print-log";
 import { printReceiptHtml } from "../services/print-receipt";
 import { handleSyncChannel } from "../services/remote-sync";
 import { buildReceiptPrintHtml, type ReceiptPrintPayload } from "../../src/lib/pos/receipt-html";
+import { RECEIPT_TEMPLATES } from "../../src/lib/pos/receipt-template";
 import { dispatchIpc } from "../../src/lib/server/ipc/index";
 
 const envelope = z.object({
@@ -73,6 +74,8 @@ const printReceiptSchema = z.object({
   receiptNo: z.number().int().optional(),
   kitchen: z.boolean().optional(),
   cancelReason: z.string().optional(),
+  template: z.enum(RECEIPT_TEMPLATES).optional(),
+  printedAt: z.string().optional(),
   report: z
     .object({
       title: z.string(),

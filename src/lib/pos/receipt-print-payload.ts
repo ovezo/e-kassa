@@ -1,6 +1,7 @@
 import { OrderType } from "@prisma/client";
 import type { ReceiptPrintLabels, ReceiptPrintPayload } from "./receipt-html";
 import type { ReceiptLine, ReceiptTotals } from "./receipt-print";
+import type { ReceiptTemplate } from "./receipt-template";
 
 export function receiptPrintLabels(
   t: (key: string, params?: Record<string, string>) => string,
@@ -55,6 +56,7 @@ export function buildReceiptPrintPayload(input: {
   labels: ReceiptPrintLabels;
   servicePct: string;
   cancelReason?: string;
+  template?: ReceiptTemplate;
 }): ReceiptPrintPayload {
   return {
     venueName: input.venueName,
@@ -69,5 +71,7 @@ export function buildReceiptPrintPayload(input: {
     labels: input.labels,
     servicePct: input.servicePct,
     cancelReason: input.cancelReason,
+    template: input.template,
+    printedAt: new Date().toISOString(),
   };
 }
