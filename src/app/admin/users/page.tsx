@@ -313,6 +313,7 @@ export default function AdminUsersPage() {
           <div className="mb-4">
             <input
               type="password"
+              data-number-pad
               className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-center text-lg tracking-widest outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-400/20"
               value={form.password}
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}

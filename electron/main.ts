@@ -370,6 +370,7 @@ app.whenReady().then(async () => {
   const { getPrisma, disconnectPrisma } = await import("./db/prisma");
   const { registerIpcHandlers } = await import("./ipc/register");
   const { prepareRemoteSync, startAutoSync, stopAutoSync } = await import("./services/remote-sync");
+  const { startTouchKeyboard, stopTouchKeyboard } = await import("./services/touch-keyboard");
 
   let prisma;
   try {
@@ -386,6 +387,7 @@ app.whenReady().then(async () => {
   await prepareRemoteSync(prisma);
   registerIpcHandlers(prisma);
   startAutoSync(prisma);
+  startTouchKeyboard();
   appendLog("IPC registered, opening window");
   focusOrCreateMainWindow();
 
@@ -397,6 +399,7 @@ app.whenReady().then(async () => {
 
   app.on("before-quit", () => {
     stopAutoSync();
+    stopTouchKeyboard();
     killNextChild();
     void disconnectPrisma();
   });

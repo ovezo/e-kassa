@@ -160,6 +160,7 @@ export function DiscountPicker({ type, value, disabled = false, onChange, t }: D
                   <input
                     autoFocus
                     inputMode="decimal"
+                    data-number-pad
                     value={customValue}
                     aria-label={t("pos.order.discountValue")}
                     placeholder={t("pos.order.discountValue")}

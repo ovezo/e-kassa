@@ -4,6 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 import { logPrint } from "../services/print-log";
 import { printReceiptHtml } from "../services/print-receipt";
 import { handleSyncChannel } from "../services/remote-sync";
+import { handleKeyboardChannel } from "../services/touch-keyboard";
 import { buildReceiptPrintHtml, type ReceiptPrintPayload } from "../../src/lib/pos/receipt-html";
 import { RECEIPT_TEMPLATES } from "../../src/lib/pos/receipt-template";
 import { dispatchIpc } from "../../src/lib/server/ipc/index";
@@ -107,7 +108,7 @@ const printReceiptSchema = z.object({
 
 export function registerIpcHandlers(prisma: PrismaClient): void {
   ipcMain.removeHandler("unikassa");
-  ipcMain.handle("unikassa", async (_evt, raw: unknown) => {
+  ipcMain.handle("unikassa", async (evt, raw: unknown) => {
     const parsed = envelope.safeParse(raw);
     if (!parsed.success) {
       throw new Error("Invalid IPC envelope");
@@ -135,6 +136,10 @@ export function registerIpcHandlers(prisma: PrismaClient): void {
       });
       const html = buildReceiptPrintHtml(body.data as ReceiptPrintPayload);
       return printReceiptHtml(html, printerRow?.value);
+    }
+
+    if (parsed.data.channel === "keyboard.show" || parsed.data.channel === "keyboard.hide") {
+      return handleKeyboardChannel(evt.sender, parsed.data.channel);
     }
 
     if (parsed.data.channel.startsWith("sync.")) {
