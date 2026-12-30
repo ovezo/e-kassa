@@ -40,6 +40,13 @@ export type PrintReport = {
   }[];
 };
 
+/** Orders and money per type, with the couriers' money apart. */
+export type PrintBreakdown = {
+  title: string;
+  rows: { name: string; amountTmt: number }[];
+  courier?: { name: string; amountTmt: number };
+};
+
 export type ReceiptPrintPayload = {
   venueName: string;
   venueAddress: string;
@@ -61,6 +68,8 @@ export type ReceiptPrintPayload = {
   cancelReason?: string;
   /** A cashier's day summary; `lines` and `totals` are not printed then. */
   report?: PrintReport;
+  /** Only on day summaries. */
+  breakdown?: PrintBreakdown;
   /** Layout of customer receipts and cancel slips; kitchen tickets and summaries have one layout. */
   template?: ReceiptTemplate;
   printedAt?: string;
@@ -108,15 +117,23 @@ function kitchenItemsTable(p: ReceiptPrintPayload): string {
   </table>`;
 }
 
+function reportLine(cls: string, name: string, amountTmt: number): string {
+  return `<div class="report-line ${cls}"><span>${escapeHtml(name)}</span><span>${formatReceiptAmount(amountTmt)}</span></div>`;
+}
+
+function breakdownBlock({ title, rows, courier }: PrintBreakdown): string {
+  return `<div class="report-head">${escapeHtml(title)}</div>${rows
+    .map((r) => `<div class="report-row">${reportLine("", r.name, r.amountTmt)}</div>`)
+    .join("")}${courier ? reportLine("", courier.name, courier.amountTmt) : ""}`;
+}
+
 function reportBlock(report: PrintReport): string {
-  const line = (cls: string, name: string, amountTmt: number) =>
-    `<div class="report-line ${cls}"><span>${escapeHtml(name)}</span><span>${formatReceiptAmount(amountTmt)}</span></div>`;
   return report.sections
     .map(
-      (s) => `${line("report-head", s.title, s.totalTmt)}
+      (s) => `${reportLine("report-head", s.title, s.totalTmt)}
   ${s.rows
     .map(
-      (r) => `<div class="report-row">${line("", r.name, r.amountTmt)}${
+      (r) => `<div class="report-row">${reportLine("", r.name, r.amountTmt)}${
         r.note ? `<div class="report-note">${escapeHtml(r.note)}</div>` : ""
       }<div class="report-detail">${escapeHtml(r.detail)}</div></div>`,
     )
@@ -197,8 +214,9 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
           : ""
       }`;
 
+  const breakdown = p.breakdown ? breakdownBlock(p.breakdown) : "";
   const itemsBlock = p.report
-    ? reportBlock(p.report)
+    ? breakdown + reportBlock(p.report)
     : p.kitchen
     ? kitchenItemsTable(p)
     : `<table class="items">
@@ -216,7 +234,7 @@ export function buildReceiptPrintHtml(p: ReceiptPrintPayload): string {
       ${grandTotalRow}
     </tbody>
   </table>
-
+  ${breakdown}
   ${p.cancelReason ? "" : `<div class="footer">${escapeHtml(p.labels.footer)}</div>`}`;
 
   return `<!DOCTYPE html>

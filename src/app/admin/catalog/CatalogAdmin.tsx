@@ -65,18 +65,18 @@ async function readImageFileForUpload(
   file: File,
 ): Promise<
   | { ok: true; imageBase64: string; imageMimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" }
-  | { ok: false; error: string }
+  | { ok: false; /** Translation key. */ error: string }
 > {
   const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
   if (!allowed.includes(file.type as (typeof allowed)[number])) {
-    return { ok: false, error: "Use JPEG, PNG, WebP, or GIF." };
+    return { ok: false, error: "admin.catalog.errImageType" };
   }
   if (file.size > MAX_PRODUCT_IMAGE_BYTES) {
-    return { ok: false, error: "Image too large (max 2 MB)." };
+    return { ok: false, error: "admin.catalog.errImageSize" };
   }
   const buf = await file.arrayBuffer();
   if (buf.byteLength > MAX_PRODUCT_IMAGE_BYTES) {
-    return { ok: false, error: "Image too large (max 2 MB)." };
+    return { ok: false, error: "admin.catalog.errImageSize" };
   }
   const mime = file.type as (typeof allowed)[number];
   return { ok: true, imageBase64: uint8ToBase64(new Uint8Array(buf)), imageMimeType: mime };
@@ -171,6 +171,7 @@ const productIconBtn =
   "inline-flex min-h-[40px] min-w-[40px] touch-manipulation items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50";
 
 function SortableGridItem({ id, children }: { id: string; children: ReactNode }) {
+  const t = useTranslations();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -188,7 +189,7 @@ function SortableGridItem({ id, children }: { id: string; children: ReactNode })
           className="absolute left-2 top-2 z-10 inline-flex cursor-grab touch-none rounded-lg p-1 text-stone-400 hover:bg-stone-100 active:cursor-grabbing active:bg-stone-200 active:text-stone-600"
           {...attributes}
           {...listeners}
-          aria-label="Drag to reorder"
+          aria-label={t("admin.catalog.drag")}
         >
           <DragHandleIcon className="h-5 w-5" />
         </button>
@@ -207,10 +208,11 @@ function GridCardActions({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const t = useTranslations();
   return (
     <div className="flex shrink-0 justify-center gap-2 border-t border-stone-100 px-2 py-2 sm:px-3">
       <button type="button" className={`${btn} max-sm:flex-1 max-sm:px-1`} disabled={busy} onClick={onEdit}>
-        Edit
+        {t("common.edit")}
       </button>
       <button
         type="button"
@@ -218,7 +220,7 @@ function GridCardActions({
         disabled={busy}
         onClick={onDelete}
       >
-        Delete
+        {t("common.delete")}
       </button>
     </div>
   );
@@ -240,9 +242,10 @@ type ProductEditForm = {
 type TableEditForm = { id: string; label: string; active: boolean };
 
 function InactiveBadge() {
+  const t = useTranslations();
   return (
     <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">
-      Inactive
+      {t("admin.catalog.inactive")}
     </span>
   );
 }
@@ -260,6 +263,7 @@ function ProductCardActions({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const t = useTranslations();
   return (
     <div className="flex shrink-0 items-center justify-between border-t border-stone-100 px-2 py-1">
       <button
@@ -267,7 +271,7 @@ function ProductCardActions({
         className="inline-flex cursor-grab touch-none p-1 text-stone-400 hover:text-stone-600 active:cursor-grabbing"
         {...dragAttributes}
         {...dragListeners}
-        aria-label="Drag to reorder"
+        aria-label={t("admin.catalog.drag")}
       >
         <DragHandleIcon className="h-5 w-5" />
       </button>
@@ -277,7 +281,7 @@ function ProductCardActions({
           className={productIconBtn}
           disabled={busy}
           onClick={onEdit}
-          aria-label="Edit"
+          aria-label={t("common.edit")}
         >
           <PencilIcon className="h-5 w-5" />
         </button>
@@ -286,7 +290,7 @@ function ProductCardActions({
           className={`${productIconBtn} text-red-600 hover:bg-red-50 hover:text-red-700`}
           disabled={busy}
           onClick={onDelete}
-          aria-label="Delete"
+          aria-label={t("common.delete")}
         >
           <TrashIcon className="h-5 w-5" />
         </button>
@@ -419,6 +423,7 @@ function CatalogProductGrid({
 }
 
 export function CatalogAdmin() {
+  const t = useTranslations();
   const actorId = readSession()?.id;
   const [tab, setTab] = useState<Tab>("categories");
   const [error, setError] = useState<string | null>(null);
@@ -686,7 +691,7 @@ export function CatalogAdmin() {
   }
 
   async function deleteCategory(id: string) {
-    if (!confirm("Delete this category?")) return;
+    if (!confirm(t("admin.catalog.confirmDeleteCategory"))) return;
     setBusy(true);
     try {
       const res = await unikassaInvoke<{ ok: boolean; error?: string }>("categories.delete", {
@@ -707,7 +712,7 @@ export function CatalogAdmin() {
 
   async function saveCategoryEdit() {
     if (!editCategory?.name.trim()) {
-      setError("Category name is required");
+      setError(t("admin.catalog.errCategoryName"));
       return;
     }
     setBusy(true);
@@ -767,7 +772,7 @@ export function CatalogAdmin() {
   }
 
   async function deleteProduct(id: string) {
-    if (!confirm("Delete product?")) return;
+    if (!confirm(t("admin.catalog.confirmDeleteProduct"))) return;
     setBusy(true);
     try {
       const res = await unikassaInvoke<{ ok: boolean; error?: string }>("products.delete", {
@@ -788,11 +793,11 @@ export function CatalogAdmin() {
 
   async function saveProductEdit() {
     if (!editProduct?.name.trim()) {
-      setError("Product name is required");
+      setError(t("admin.catalog.errProductName"));
       return;
     }
     if (!editProduct.categoryId) {
-      setError("Category is required");
+      setError(t("admin.catalog.errCategory"));
       return;
     }
     setBusy(true);
@@ -854,7 +859,7 @@ export function CatalogAdmin() {
   }
 
   async function deleteTable(id: string) {
-    if (!confirm("Delete table?")) return;
+    if (!confirm(t("admin.catalog.confirmDeleteTable"))) return;
     setBusy(true);
     try {
       const res = await unikassaInvoke<{ ok: boolean; error?: string }>("tables.delete", {
@@ -875,7 +880,7 @@ export function CatalogAdmin() {
 
   async function saveTableEdit() {
     if (!editTable?.label.trim()) {
-      setError("Table label is required");
+      setError(t("admin.catalog.errTableLabel"));
       return;
     }
     setBusy(true);
@@ -901,14 +906,14 @@ export function CatalogAdmin() {
   }
 
   const tabs: { id: Tab; label: string }[] = [
-    { id: "categories", label: "Categories" },
-    { id: "products", label: "Products" },
-    { id: "tables", label: "Tables" },
+    { id: "categories", label: t("admin.catalog.categories") },
+    { id: "products", label: t("admin.catalog.products") },
+    { id: "tables", label: t("admin.catalog.tables") },
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Catalog" backHref="/admin/dashboard" />
+      <PageHeader title={t("admin.catalog.title")} backHref="/admin/dashboard" />
 
       {error ? (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-800">{error}</p>
@@ -938,9 +943,9 @@ export function CatalogAdmin() {
       {tab === "categories" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-stone-500">Drag cards to change order. New categories are added at the end.</p>
+            <p className="text-sm text-stone-500">{t("admin.catalog.hintCategories")}</p>
             <button type="button" className={btnPrimary} disabled={busy} onClick={openCategoryCreate}>
-              Add category
+              {t("admin.catalog.addCategory")}
             </button>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onCategoriesDragEnd(e)}>
@@ -954,7 +959,7 @@ export function CatalogAdmin() {
                           {c.name}
                           {!c.active ? <InactiveBadge /> : null}
                         </span>
-                        <span className="text-sm text-stone-500">{c._count.products} products</span>
+                        <span className="text-sm text-stone-500">{t("admin.catalog.productCount", { count: String(c._count.products) })}</span>
                       </div>
                       <GridCardActions
                         busy={busy}
@@ -996,7 +1001,7 @@ export function CatalogAdmin() {
                 </div>
               </div>
             ) : (
-              <p className="flex-1 text-base text-stone-500">No products yet — use Add product.</p>
+              <p className="flex-1 text-base text-stone-500">{t("admin.catalog.noProducts")}</p>
             )}
             <button
               type="button"
@@ -1004,7 +1009,7 @@ export function CatalogAdmin() {
               disabled={busy}
               onClick={openProductCreate}
             >
-              Add product
+              {t("admin.catalog.addProduct")}
             </button>
           </div>
           {activeProductCategoryId ? (
@@ -1032,9 +1037,9 @@ export function CatalogAdmin() {
       {tab === "tables" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-stone-500">Drag cards to change order. New tables are added at the end.</p>
+            <p className="text-sm text-stone-500">{t("admin.catalog.hintTables")}</p>
             <button type="button" className={btnPrimary} disabled={busy} onClick={openTableCreate}>
-              Add table
+              {t("admin.catalog.addTable")}
             </button>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onTablesDragEnd(e)}>
@@ -1048,7 +1053,7 @@ export function CatalogAdmin() {
                           {tbl.label}
                           {!tbl.active ? <InactiveBadge /> : null}
                         </span>
-                        <span className="text-sm text-stone-500">open orders: {tbl._count.orders}</span>
+                        <span className="text-sm text-stone-500">{t("admin.catalog.openOrders", { count: String(tbl._count.orders) })}</span>
                       </div>
                       <GridCardActions
                         busy={busy}
@@ -1066,14 +1071,14 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={categoryModal === "create"}
-        title="Add category"
+        title={t("admin.catalog.addCategory")}
         busy={busy}
-        submitLabel="Add category"
+        submitLabel={t("admin.catalog.addCategory")}
         onClose={() => setCategoryModal(null)}
         onSubmit={(e) => void addCategory(e)}
       >
         <div>
-          <label className="text-sm font-medium text-stone-600">Name</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.name")}</label>
           <input
             className={input}
             value={catForm.name}
@@ -1086,9 +1091,9 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={categoryModal === "edit" && editCategory != null}
-        title="Edit category"
+        title={t("admin.catalog.editCategory")}
         busy={busy}
-        submitLabel="Save"
+        submitLabel={t("common.save")}
         onClose={() => {
           setCategoryModal(null);
           setEditCategory(null);
@@ -1101,7 +1106,7 @@ export function CatalogAdmin() {
         {editCategory ? (
           <>
             <div>
-              <label className="text-sm font-medium text-stone-600">Name</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.name")}</label>
               <input
                 className={input}
                 value={editCategory.name}
@@ -1121,7 +1126,7 @@ export function CatalogAdmin() {
                   setEditCategory((x) => (x ? { ...x, active: e.target.checked } : x))
                 }
               />
-              Active in POS
+              {t("admin.catalog.active")}
             </label>
           </>
         ) : null}
@@ -1129,10 +1134,10 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={productModal === "create"}
-        title="Add product"
+        title={t("admin.catalog.addProduct")}
         wide
         busy={busy}
-        submitLabel="Add product"
+        submitLabel={t("admin.catalog.addProduct")}
         onClose={() => {
           setProductModal(null);
           setCreateProductImage(null);
@@ -1141,7 +1146,7 @@ export function CatalogAdmin() {
         onSubmit={(e) => void addProduct(e)}
       >
         <div>
-          <label className="text-sm font-medium text-stone-600">Name</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.name")}</label>
           <input
             className={input}
             value={prodForm.name}
@@ -1151,7 +1156,7 @@ export function CatalogAdmin() {
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-stone-600">Price (TMT)</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.price")}</label>
           <input
             type="number"
             step="0.01"
@@ -1168,14 +1173,14 @@ export function CatalogAdmin() {
           />
         </div>
         <div>
-          <label className="text-sm font-medium text-stone-600">Category</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.category")}</label>
           <select
             className={input}
             value={prodForm.categoryId}
             onChange={(e) => setProdForm((p) => ({ ...p, categoryId: e.target.value }))}
             required
           >
-            <option value="">Select…</option>
+            <option value="">{t("admin.catalog.select")}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -1184,9 +1189,9 @@ export function CatalogAdmin() {
           </select>
         </div>
         <div className={IS_CLOUD_PANEL ? "hidden" : undefined}>
-          <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.photo")}</label>
           {createProductImage ? (
-            <p className="mt-1 text-sm text-amber-900">Image selected — will upload when you save.</p>
+            <p className="mt-1 text-sm text-amber-900">{t("admin.catalog.photoSelected")}</p>
           ) : null}
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <ProductImageFileInput
@@ -1195,7 +1200,7 @@ export function CatalogAdmin() {
               onSelect={(f) => {
                 void readImageFileForUpload(f).then((r) => {
                   if (!r.ok) {
-                    setError(r.error);
+                    setError(t(r.error));
                     return;
                   }
                   setCreateProductImage({
@@ -1213,7 +1218,7 @@ export function CatalogAdmin() {
                 disabled={busy}
                 onClick={() => setCreateProductImage(null)}
               >
-                Clear photo
+                {t("admin.catalog.photoRemove")}
               </button>
             ) : null}
           </div>
@@ -1227,10 +1232,10 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={productModal === "edit" && editProduct != null}
-        title="Edit product"
+        title={t("admin.catalog.editProduct")}
         wide
         busy={busy}
-        submitLabel="Save"
+        submitLabel={t("common.save")}
         onClose={() => {
           setProductModal(null);
           setEditProduct(null);
@@ -1244,7 +1249,7 @@ export function CatalogAdmin() {
         {editProduct ? (
           <>
             <div>
-              <label className="text-sm font-medium text-stone-600">Name</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.name")}</label>
               <input
                 className={input}
                 value={editProduct.name}
@@ -1254,7 +1259,7 @@ export function CatalogAdmin() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium text-stone-600">Price (TMT)</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.price")}</label>
               <input
                 type="number"
                 step="0.01"
@@ -1270,7 +1275,7 @@ export function CatalogAdmin() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium text-stone-600">Category</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.category")}</label>
               <select
                 className={input}
                 value={editProduct.categoryId}
@@ -1294,10 +1299,10 @@ export function CatalogAdmin() {
                   setEditProduct((x) => (x ? { ...x, active: e.target.checked } : x))
                 }
               />
-              Active in POS
+              {t("admin.catalog.active")}
             </label>
             <div className={IS_CLOUD_PANEL ? "hidden" : undefined}>
-              <label className="text-sm font-medium text-stone-600">Photo (optional)</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.photo")}</label>
               <div className="mt-1 flex flex-wrap items-center gap-3">
                 {editProduct.imageUrl &&
                 !editProduct.clearImage &&
@@ -1309,10 +1314,10 @@ export function CatalogAdmin() {
                   />
                 ) : null}
                 {editProduct.pendingImageBase64 && editProduct.pendingImageMime ? (
-                  <span className="text-sm text-amber-900">New image selected — save to apply.</span>
+                  <span className="text-sm text-amber-900">{t("admin.catalog.photoNew")}</span>
                 ) : null}
                 {editProduct.clearImage ? (
-                  <span className="text-sm text-stone-500">Photo will be removed when you save.</span>
+                  <span className="text-sm text-stone-500">{t("admin.catalog.photoWillRemove")}</span>
                 ) : null}
                 <ProductImageFileInput
                   disabled={busy}
@@ -1320,7 +1325,7 @@ export function CatalogAdmin() {
                   onSelect={(f) => {
                     void readImageFileForUpload(f).then((r) => {
                       if (!r.ok) {
-                        setError(r.error);
+                        setError(t(r.error));
                         return;
                       }
                       setEditProduct((x) =>
@@ -1357,7 +1362,7 @@ export function CatalogAdmin() {
                       )
                     }
                   >
-                    Remove photo
+                    {t("admin.catalog.photoRemove")}
                   </button>
                 ) : null}
               </div>
@@ -1373,14 +1378,14 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={tableModal === "create"}
-        title="Add table"
+        title={t("admin.catalog.addTable")}
         busy={busy}
-        submitLabel="Add table"
+        submitLabel={t("admin.catalog.addTable")}
         onClose={() => setTableModal(null)}
         onSubmit={(e) => void addTable(e)}
       >
         <div>
-          <label className="text-sm font-medium text-stone-600">Table label</label>
+          <label className="text-sm font-medium text-stone-600">{t("admin.catalog.tableLabel")}</label>
           <input
             className={input}
             value={tableForm.label}
@@ -1393,9 +1398,9 @@ export function CatalogAdmin() {
 
       <AdminFormModal
         open={tableModal === "edit" && editTable != null}
-        title="Edit table"
+        title={t("admin.catalog.editTable")}
         busy={busy}
-        submitLabel="Save"
+        submitLabel={t("common.save")}
         onClose={() => {
           setTableModal(null);
           setEditTable(null);
@@ -1408,7 +1413,7 @@ export function CatalogAdmin() {
         {editTable ? (
           <>
             <div>
-              <label className="text-sm font-medium text-stone-600">Table label</label>
+              <label className="text-sm font-medium text-stone-600">{t("admin.catalog.tableLabel")}</label>
               <input
                 className={input}
                 value={editTable.label}
@@ -1426,7 +1431,7 @@ export function CatalogAdmin() {
                   setEditTable((x) => (x ? { ...x, active: e.target.checked } : x))
                 }
               />
-              Active in POS
+              {t("admin.catalog.active")}
             </label>
           </>
         ) : null}

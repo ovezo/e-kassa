@@ -26,6 +26,7 @@ export type DashboardStats = {
   parts: {
     productsTmt: number;
     serviceTmt: number;
+    /** Couriers' money; not in revenue. */
     deliveryTmt: number;
     discountTmt: number;
   };

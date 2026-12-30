@@ -9,6 +9,7 @@ import type {
   StatsRange,
 } from "../../dashboard-stats";
 import { buildProductSales } from "../../product-sales";
+import { courierFees, restaurantTmt, salesByType, sumSales } from "../../pos/restaurant-sales";
 import { addDays, daysBetween, type PeriodRange, type PeriodRanges } from "../../stats-period";
 import { cancelledOrdersIn, closedOrdersIn } from "./order-period";
 import { REPRINT_ACTION } from "./receipt-prints";
@@ -17,24 +18,6 @@ const BUSY_HOURS_DAYS = 28;
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-export function sumSales(orders: { totalTmt: number }[]): SalesMetric {
-  return {
-    count: orders.length,
-    revenueTmt: round2(orders.reduce((sum, o) => sum + o.totalTmt, 0)),
-  };
-}
-
-export function salesByType(
-  orders: { type: OrderType; totalTmt: number }[],
-): Record<OrderType, SalesMetric> {
-  const of = (type: OrderType) => sumSales(orders.filter((o) => o.type === type));
-  return {
-    TABLE: of(OrderType.TABLE),
-    TAKEAWAY_PICKUP: of(OrderType.TAKEAWAY_PICKUP),
-    TAKEAWAY_DELIVERY: of(OrderType.TAKEAWAY_DELIVERY),
-  };
 }
 
 export function rangeInfo(ranges: PeriodRanges): StatsRange {
@@ -90,13 +73,14 @@ export async function dashboardStats(
       select: {
         closedAt: true,
         totalTmt: true,
+        deliveryFeeTmt: true,
         lines: { select: { productId: true, productName: true, qty: true, lineTotalTmt: true } },
       },
     }),
-    prisma.order.findMany({ where: { status: OrderStatus.OPEN }, select: { totalTmt: true } }),
+    prisma.order.findMany({ where: { status: OrderStatus.OPEN }, select: { totalTmt: true, deliveryFeeTmt: true } }),
     prisma.order.findMany({
       where: cancelledOrdersIn(current),
-      select: { totalTmt: true },
+      select: { totalTmt: true, deliveryFeeTmt: true },
     }),
     prisma.auditLog.count({
       where: { action: REPRINT_ACTION, createdAt: { gte: current.start, lt: current.end } },
@@ -138,7 +122,7 @@ export async function dashboardStats(
       revenueTmt: 0,
     };
     c.count += 1;
-    c.revenueTmt = round2(c.revenueTmt + o.totalTmt);
+    c.revenueTmt = round2(c.revenueTmt + restaurantTmt(o));
     cashiers.set(c.userId, c);
   }
 
@@ -161,7 +145,7 @@ export async function dashboardStats(
     parts: {
       productsTmt: total((o) => o.subtotalTmt),
       serviceTmt: total((o) => (o.serviceFeeWaived ? 0 : o.serviceFeeTmt)),
-      deliveryTmt: total((o) => o.deliveryFeeTmt),
+      deliveryTmt: courierFees(orders)?.totalTmt ?? 0,
       discountTmt: total((o) => o.discountTmt),
     },
     byHour: chart(hourKeys, (closedAt) => hourIndex(closedAt)),

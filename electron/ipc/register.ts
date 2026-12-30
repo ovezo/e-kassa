@@ -76,6 +76,13 @@ const printReceiptSchema = z.object({
   cancelReason: z.string().optional(),
   template: z.enum(RECEIPT_TEMPLATES).optional(),
   printedAt: z.string().optional(),
+  breakdown: z
+    .object({
+      title: z.string(),
+      rows: z.array(z.object({ name: z.string(), amountTmt: z.number() })),
+      courier: z.object({ name: z.string(), amountTmt: z.number() }).optional(),
+    })
+    .optional(),
   report: z
     .object({
       title: z.string(),

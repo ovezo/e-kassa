@@ -34,7 +34,7 @@ function readStoredLocale(): Locale | null {
         if (raw) break;
       }
     }
-    if (raw === "ru" || raw === "en") return raw;
+    if (raw === "ru" || raw === "en" || raw === "tk") return raw;
   } catch {
     /* ignore */
   }
@@ -51,7 +51,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.documentElement.lang = locale === "ru" ? "ru" : "en";
+    document.documentElement.lang = locale;
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {

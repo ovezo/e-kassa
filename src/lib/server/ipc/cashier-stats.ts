@@ -6,12 +6,13 @@ import {
   type CashierEventKind,
   type CashierRow,
 } from "../../dashboard-stats";
+import { restaurantTmt, salesByType, sumSales } from "../../pos/restaurant-sales";
 import type { PeriodRange, PeriodRanges } from "../../stats-period";
 import { CANCEL_ACTION } from "./cancel-order";
 import { REDUCED_ACTION } from "./printed-reductions";
 import { REPRINT_ACTION } from "./receipt-prints";
 import { closedOrdersIn } from "./order-period";
-import { rangeInfo, round2, salesByType, sumSales } from "./sales-stats";
+import { rangeInfo } from "./sales-stats";
 
 const REMOVED_ACTION = "orders.remove_line";
 const QTY_ACTION = "orders.update_line_qty";
@@ -67,7 +68,7 @@ export async function cashierList(prisma: PrismaClient, ranges: PeriodRanges): P
       by: ["closedByUserId"],
       where: closedOrdersIn(ranges.current),
       _count: { _all: true },
-      _sum: { totalTmt: true },
+      _sum: { totalTmt: true, deliveryFeeTmt: true },
     }),
     prisma.auditLog.findMany({
       where: {
@@ -89,7 +90,10 @@ export async function cashierList(prisma: PrismaClient, ranges: PeriodRanges): P
         displayName: u.displayName,
         active: u.active,
         count: own?._count._all ?? 0,
-        revenueTmt: round2(own?._sum.totalTmt ?? 0),
+        revenueTmt: restaurantTmt({
+          totalTmt: own?._sum.totalTmt ?? 0,
+          deliveryFeeTmt: own?._sum.deliveryFeeTmt ?? 0,
+        }),
         reducedAfterPrint: actionCount(u.id, REDUCED_ACTION),
         lineRemoved: actionCount(u.id, REMOVED_ACTION),
         cancelled: actionCount(u.id, CANCEL_ACTION),
@@ -122,7 +126,7 @@ export async function cashierDetail(
   const ownOrders = (range: PeriodRange) =>
     prisma.order.findMany({
       where: { ...closedOrdersIn(range), closedByUserId: userId },
-      select: { type: true, totalTmt: true },
+      select: { type: true, totalTmt: true, deliveryFeeTmt: true },
     });
   const [orders, previousOrders, logs] = await Promise.all([
     ownOrders(ranges.current),

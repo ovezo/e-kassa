@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { useState } from "react";
 import { formatTmt } from "@/lib/format-money";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
@@ -33,7 +34,7 @@ export function PrintedReductionAlerts({
   }
 
   const time = (iso: string) =>
-    new Date(iso).toLocaleString(locale === "ru" ? "ru-RU" : "en-US", {
+    formatLocaleDate(iso, locale, {
       day: "numeric",
       month: "short",
       hour: "2-digit",

@@ -44,6 +44,7 @@ export async function ownDaySummary(
       orderType: o.type,
       tableLabel: o.table?.label ?? null,
       totalTmt: o.totalTmt,
+      deliveryFeeTmt: o.deliveryFeeTmt,
       finishedAt: (o.cancelledAt ?? o.closedAt ?? o.openedAt).toISOString(),
       openedByName: o.openedBy.displayName,
     }))

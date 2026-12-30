@@ -113,7 +113,7 @@ export default function PosLayout({ children }: { children: ReactNode }) {
           onClose={() => setShowChangePassword(false)}
           onSuccess={() => {
             setShowChangePassword(false);
-            alert("Password changed successfully");
+            alert(t("password.changed"));
           }}
         />
       )}

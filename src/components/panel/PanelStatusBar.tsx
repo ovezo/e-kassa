@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { fetchPanelStatus, PANEL_CHANGED_EVENT, type PanelStatus } from "@/lib/panel-api";
@@ -28,10 +29,12 @@ export function PanelStatusBar({ initial }: { initial: PanelStatus }) {
   }, []);
 
   const time = status.lastSyncedAt
-    ? new Date(status.lastSyncedAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-GB", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
+    ? formatLocaleDate(
+        status.lastSyncedAt,
+        locale,
+        { dateStyle: "medium", timeStyle: "short" },
+        "en-GB",
+      )
     : null;
 
   return (

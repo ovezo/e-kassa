@@ -27,7 +27,7 @@ export function ChangePasswordModal({
 
   async function onSubmit() {
     if (password.length < 3) {
-      setError("Password must be at least 3 characters");
+      setError(t("password.tooShort"));
       return;
     }
     setError(null);
@@ -53,8 +53,8 @@ export function ChangePasswordModal({
     <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div className="max-h-[95dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <div className="mb-6 text-center">
-          <h2 className="text-xl font-semibold text-stone-800">Change Password</h2>
-          <p className="mt-1 text-sm text-stone-500">For {userName}</p>
+          <h2 className="text-xl font-semibold text-stone-800">{t("password.change")}</h2>
+          <p className="mt-1 text-sm text-stone-500">{t("password.for", { name: userName })}</p>
         </div>
 
         <div className="mb-4">

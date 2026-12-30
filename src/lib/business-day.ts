@@ -1,3 +1,5 @@
+import { formatLocaleDate } from "./format-datetime";
+
 /** Business day runs 06:00 → 06:00 (next calendar day) in system local time. */
 export const BUSINESS_DAY_START_HOUR = 6;
 
@@ -27,7 +29,7 @@ export function getBusinessDayRange(
 export function formatBusinessDayRange(
   start: Date,
   end: Date,
-  locale?: string,
+  locale: string,
 ): string {
   const opts: Intl.DateTimeFormatOptions = {
     month: "short",
@@ -35,7 +37,6 @@ export function formatBusinessDayRange(
     hour: "2-digit",
     minute: "2-digit",
   };
-  const loc = locale ?? undefined;
   const endShown = new Date(end.getTime() - 1);
-  return `${start.toLocaleString(loc, opts)} – ${endShown.toLocaleString(loc, opts)}`;
+  return `${formatLocaleDate(start, locale, opts)} – ${formatLocaleDate(endShown, locale, opts)}`;
 }

@@ -7,6 +7,7 @@ import { unikassaInvoke } from "@/lib/electron-api";
 import { readSession } from "@/lib/session";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { NumberPad } from "@/components/NumberPad";
+import { useTranslations } from "@/lib/i18n/LocaleProvider";
 
 type UserRow = {
   id: string;
@@ -25,6 +26,7 @@ const input =
   "mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-base outline-none sm:text-sm focus:ring-2 focus:ring-stone-400";
 
 export default function AdminUsersPage() {
+  const t = useTranslations();
   const actorId = readSession()?.id;
   const [users, setUsers] = useState<UserRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function AdminUsersPage() {
   async function createUser(e: React.FormEvent) {
     e.preventDefault();
     if (form.password.length < 3) {
-      setError("Password must be at least 3 characters");
+      setError(t("password.tooShort"));
       return;
     }
     setBusy(true);
@@ -97,7 +99,7 @@ export default function AdminUsersPage() {
   }
 
   async function removeUser(u: UserRow) {
-    if (!confirm(`Delete user ${u.login}? This cannot be undone.`)) return;
+    if (!confirm(t("admin.users.confirmDelete", { login: u.login }))) return;
     setBusy(true);
     setError(null);
     try {
@@ -123,7 +125,7 @@ export default function AdminUsersPage() {
           disabled={busy}
           onClick={() => setChangingPasswordUser(u)}
         >
-          Password
+          {t("login.password")}
         </button>
         <button
           type="button"
@@ -131,7 +133,7 @@ export default function AdminUsersPage() {
           disabled={busy}
           onClick={() => void toggleActive(u)}
         >
-          {u.active ? "Deactivate" : "Activate"}
+          {t(u.active ? "admin.users.deactivate" : "admin.users.activate")}
         </button>
         <button
           type="button"
@@ -139,7 +141,7 @@ export default function AdminUsersPage() {
           disabled={busy}
           onClick={() => void removeUser(u)}
         >
-          Delete
+          {t("common.delete")}
         </button>
       </>
     );
@@ -147,7 +149,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-5 md:space-y-8">
-      <PageHeader title="Users" backHref="/admin/dashboard" />
+      <PageHeader title={t("admin.nav.users")} backHref="/admin/dashboard" />
 
       {error ? (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
@@ -156,11 +158,11 @@ export default function AdminUsersPage() {
       ) : null}
 
       <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-lg font-medium text-stone-800">Add user</h2>
+        <h2 className="text-lg font-medium text-stone-800">{t("admin.users.add")}</h2>
         <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={createUser}>
           <div>
             <label className="text-xs font-medium text-stone-600" htmlFor="nu-login">
-              Login
+              {t("login.login")}
             </label>
             <input
               id="nu-login"
@@ -172,7 +174,7 @@ export default function AdminUsersPage() {
           </div>
           <div>
             <label className="text-xs font-medium text-stone-600 mb-2 block">
-              Password
+              {t("login.password")}
             </label>
             <div className="flex items-center gap-3">
               <input
@@ -187,13 +189,13 @@ export default function AdminUsersPage() {
                 className={btn}
                 onClick={() => setShowAddPasswordModal(true)}
               >
-                Numpad
+                {t("admin.users.numpad")}
               </button>
             </div>
           </div>
           <div>
             <label className="text-xs font-medium text-stone-600" htmlFor="nu-name">
-              Display name
+              {t("setup.displayName")}
             </label>
             <input
               id="nu-name"
@@ -205,7 +207,7 @@ export default function AdminUsersPage() {
           </div>
           <div>
             <label className="text-xs font-medium text-stone-600" htmlFor="nu-role">
-              Role
+              {t("admin.users.role")}
             </label>
             <select
               id="nu-role"
@@ -215,13 +217,13 @@ export default function AdminUsersPage() {
                 setForm((f) => ({ ...f, role: e.target.value as Role }))
               }
             >
-              <option value={Role.STAFF}>Staff</option>
-              <option value={Role.ADMIN}>Admin</option>
+              <option value={Role.STAFF}>{t("role.STAFF")}</option>
+              <option value={Role.ADMIN}>{t("role.ADMIN")}</option>
             </select>
           </div>
           <div className="sm:col-span-2">
             <button type="submit" className={btnPrimary} disabled={busy}>
-              Create user
+              {t("admin.users.create")}
             </button>
           </div>
         </form>
@@ -234,7 +236,7 @@ export default function AdminUsersPage() {
               <div className="min-w-0">
                 <p className="break-words font-medium text-stone-900">{u.displayName}</p>
                 <p className="break-words text-sm text-stone-600">
-                  {u.login} · {u.role}
+                  {u.login} · {t(`role.${u.role}`)}
                 </p>
               </div>
               <span
@@ -242,7 +244,7 @@ export default function AdminUsersPage() {
                   u.active ? "bg-emerald-50 text-emerald-800" : "bg-stone-200 text-stone-600"
                 }`}
               >
-                {u.active ? "Active" : "Inactive"}
+                {t(u.active ? "admin.users.active" : "admin.users.inactive")}
               </span>
             </div>
             <div className="mt-3 flex gap-2 [&>button]:min-h-[44px] [&>button]:flex-1 [&>button]:px-1">
@@ -256,11 +258,11 @@ export default function AdminUsersPage() {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-stone-200 bg-stone-50 text-xs uppercase text-stone-600">
             <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Login</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Active</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-4 py-3">{t("admin.users.name")}</th>
+              <th className="px-4 py-3">{t("login.login")}</th>
+              <th className="px-4 py-3">{t("admin.users.role")}</th>
+              <th className="px-4 py-3">{t("admin.users.active")}</th>
+              <th className="px-4 py-3 text-right">{t("admin.users.actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -268,14 +270,14 @@ export default function AdminUsersPage() {
               <tr key={u.id} className="border-b border-stone-100 last:border-0">
                 <td className="px-4 py-3 font-medium text-stone-900">{u.displayName}</td>
                 <td className="px-4 py-3 text-stone-600">{u.login}</td>
-                <td className="px-4 py-3 text-stone-600">{u.role}</td>
+                <td className="px-4 py-3 text-stone-600">{t(`role.${u.role}`)}</td>
                 <td className="px-4 py-3">
                   <span
                     className={
                       u.active ? "text-emerald-700" : "text-stone-400 line-through"
                     }
                   >
-                    {u.active ? "Yes" : "No"}
+                    {t(u.active ? "admin.users.active" : "admin.users.inactive")}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right space-x-2">
@@ -295,7 +297,7 @@ export default function AdminUsersPage() {
           onClose={() => setChangingPasswordUser(null)}
           onSuccess={() => {
             setChangingPasswordUser(null);
-            alert("Password changed successfully");
+            alert(t("password.changed"));
           }}
         />
       )}
@@ -304,8 +306,8 @@ export default function AdminUsersPage() {
         <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div className="max-h-[95dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-6 text-center">
-              <h2 className="text-xl font-semibold text-stone-800">Set Password</h2>
-              <p className="mt-1 text-sm text-stone-500">For new user</p>
+              <h2 className="text-xl font-semibold text-stone-800">{t("admin.users.setPassword")}</h2>
+              <p className="mt-1 text-sm text-stone-500">{t("admin.users.forNew")}</p>
             </div>
 
           <div className="mb-4">
@@ -336,7 +338,7 @@ export default function AdminUsersPage() {
                 onClick={() => setShowAddPasswordModal(false)}
                 className="text-sm font-medium text-stone-600 hover:text-stone-900"
               >
-                Close
+                {t("common.close")}
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { useState, type ReactNode } from "react";
 import { SalesByType } from "@/components/admin/SalesByType";
 import { SalesTiles, StatsCard, useStats } from "@/components/admin/stats-ui";
@@ -114,7 +115,7 @@ export function CashierDetailView({
                 {events.slice(0, limit).map((e) => (
                   <li key={e.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2.5 text-sm">
                     <span className="w-28 shrink-0 tabular-nums text-stone-600">
-                      {new Date(e.at).toLocaleString(locale === "ru" ? "ru-RU" : "en-US", {
+                      {formatLocaleDate(e.at, locale, {
                         day: "numeric",
                         month: "short",
                         hour: "2-digit",

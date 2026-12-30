@@ -3,8 +3,10 @@
 import { formatBusinessDayRange } from "@/lib/business-day";
 import { formatOrderListDateTime } from "@/lib/format-datetime";
 import { formatTmt } from "@/lib/format-money";
-import type { OwnDaySummary, OwnReceiptRow } from "@/lib/pos/own-day-summary";
+import { ownSales, type OwnDaySummary, type OwnReceiptRow } from "@/lib/pos/own-day-summary";
 import { orderTypeKey } from "@/lib/pos/receipt-reprint";
+import { restaurantTmt, sumSales } from "@/lib/pos/restaurant-sales";
+import { SalesTypeSummary } from "./SalesTypeSummary";
 
 type OwnDaySummaryViewProps = {
   summary: OwnDaySummary;
@@ -17,9 +19,11 @@ export function OwnDaySummaryView({ summary, t, locale }: OwnDaySummaryViewProps
   const range = formatBusinessDayRange(
     new Date(summary.businessDayStart),
     new Date(summary.businessDayEnd),
-    locale === "ru" ? "ru-RU" : "en-US",
+    locale,
   );
-  const total = (rows: OwnReceiptRow[]) => formatTmt(rows.reduce((sum, r) => sum + r.totalTmt, 0));
+  const total = (rows: OwnReceiptRow[]) => formatTmt(sumSales(rows).revenueTmt);
+
+  const sales = ownSales(summary);
 
   const section = (title: string, rows: OwnReceiptRow[], empty: string) => (
     <section className="mt-5 text-left">
@@ -40,7 +44,7 @@ export function OwnDaySummaryView({ summary, t, locale }: OwnDaySummaryViewProps
                 ) : null}
                 {r.tableLabel ?? t(orderTypeKey(r.orderType))}
               </span>
-              <span className="shrink-0">{formatTmt(r.totalTmt)}</span>
+              <span className="shrink-0">{formatTmt(restaurantTmt(r))}</span>
             </div>
             {r.cancelReason ? (
               <div className="break-words font-medium text-red-800">{r.cancelReason}</div>
@@ -59,6 +63,7 @@ export function OwnDaySummaryView({ summary, t, locale }: OwnDaySummaryViewProps
     <div className="mx-auto max-w-md text-center text-sm">
       <div className="text-xl font-bold">{summary.userName}</div>
       <div className="mt-2 text-stone-600">{range}</div>
+      <SalesTypeSummary byType={sales.byType} courier={sales.courier} />
       {section(t("admin.orderHistory.closed"), summary.closed, t("pos.history.daySummaryNoProducts"))}
       {section(t("admin.orderHistory.cancelled"), summary.cancelled, t("pos.history.noCancelled"))}
     </div>

@@ -9,11 +9,11 @@ import {
 } from "../../../pos/delivery-fee";
 import { calcDiscountTmt, isValidDiscount } from "../../../pos/discount";
 import { REPRINT_REASON_MAX_LENGTH } from "../../../pos/receipt-reprint";
-import { DEFAULT_VENUE_NAME } from "../../../pos/venue";
 import { audit } from "../audit";
 import { cancelOrder } from "../cancel-order";
+import { daySummary } from "../day-summary";
 import { isActiveAdmin } from "../is-active-admin";
-import { allOrdersIn, closedOrdersIn } from "../order-period";
+import { allOrdersIn } from "../order-period";
 import { ownDaySummary, visibleToCashier } from "../own-orders";
 import {
   listPrintedReductions,
@@ -23,7 +23,6 @@ import {
 } from "../printed-reductions";
 import {
   listPrintedReceipts,
-  listReceiptReprints,
   prepareReceiptPrint,
   printedReceiptNo,
   recordReceiptPrint,
@@ -438,72 +437,8 @@ export async function handleOrdersChannel(
         return { ok: false as const, error: "Invalid date format" };
       }
       
-      const orders = await prisma.order.findMany({
-        where: closedOrdersIn({ start: startDate, end: endDate }),
-        include: { lines: true },
-      });
-
-      const productMap = new Map<string, { qty: number; totalTmt: number }>();
-      let serviceCount = 0;
-      let serviceTotal = 0;
-      let deliveryCount = 0;
-      let deliveryTotal = 0;
-      let discountCount = 0;
-      let discountTotal = 0;
-      let dayTotal = 0;
-
-      for (const o of orders) {
-        dayTotal += o.totalTmt;
-        if (o.serviceFeeTmt > 0 && !o.serviceFeeWaived) {
-          serviceCount += 1;
-          serviceTotal += o.serviceFeeTmt;
-        }
-        if (o.deliveryFeeTmt > 0) {
-          deliveryCount += 1;
-          deliveryTotal += o.deliveryFeeTmt;
-        }
-        if (o.discountTmt > 0) {
-          discountCount += 1;
-          discountTotal += o.discountTmt;
-        }
-        for (const line of o.lines) {
-          const prev = productMap.get(line.productName) ?? { qty: 0, totalTmt: 0 };
-          productMap.set(line.productName, {
-            qty: prev.qty + line.qty,
-            totalTmt: round2(prev.totalTmt + line.lineTotalTmt),
-          });
-        }
-      }
-
-      const venueRow = await prisma.setting.findUnique({ where: { key: "venue_name" } });
-      const products = [...productMap.entries()]
-        .map(([productName, v]) => ({ productName, ...v }))
-        .sort((a, b) => a.productName.localeCompare(b.productName));
-
-      return {
-        ok: true as const,
-        summary: {
-          businessDayStart: startDate.toISOString(),
-          businessDayEnd: endDate.toISOString(),
-          venueName: venueRow?.value ?? DEFAULT_VENUE_NAME,
-          orderCount: orders.length,
-          products,
-          service:
-            serviceCount > 0
-              ? { count: serviceCount, totalTmt: round2(serviceTotal) }
-              : null,
-          delivery:
-            deliveryCount > 0
-              ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
-              : null,
-          discount:
-            discountCount > 0
-              ? { count: discountCount, totalTmt: round2(discountTotal) }
-              : null,
-          dayTotalTmt: round2(dayTotal),
-          reprints: await listReceiptReprints(prisma, startDate, endDate),
-        },
-      };
+      const summary = await daySummary(prisma, { start: startDate, end: endDate });
+      return { ok: true as const, summary };
     }
 
     case "orders.daySummary": {
@@ -512,73 +447,7 @@ export async function handleOrdersChannel(
       if (!(await isActiveAdmin(prisma, parsed.data.actorUserId))) {
         return { ok: false as const, error: "Forbidden" };
       }
-      const { start, end } = getBusinessDayRange();
-      const orders = await prisma.order.findMany({
-        where: closedOrdersIn({ start, end }),
-        include: { lines: true },
-      });
-
-      const productMap = new Map<string, { qty: number; totalTmt: number }>();
-      let serviceCount = 0;
-      let serviceTotal = 0;
-      let deliveryCount = 0;
-      let deliveryTotal = 0;
-      let discountCount = 0;
-      let discountTotal = 0;
-      let dayTotal = 0;
-
-      for (const o of orders) {
-        dayTotal += o.totalTmt;
-        if (o.serviceFeeTmt > 0 && !o.serviceFeeWaived) {
-          serviceCount += 1;
-          serviceTotal += o.serviceFeeTmt;
-        }
-        if (o.deliveryFeeTmt > 0) {
-          deliveryCount += 1;
-          deliveryTotal += o.deliveryFeeTmt;
-        }
-        if (o.discountTmt > 0) {
-          discountCount += 1;
-          discountTotal += o.discountTmt;
-        }
-        for (const line of o.lines) {
-          const prev = productMap.get(line.productName) ?? { qty: 0, totalTmt: 0 };
-          productMap.set(line.productName, {
-            qty: prev.qty + line.qty,
-            totalTmt: round2(prev.totalTmt + line.lineTotalTmt),
-          });
-        }
-      }
-
-      const venueRow = await prisma.setting.findUnique({ where: { key: "venue_name" } });
-      const products = [...productMap.entries()]
-        .map(([productName, v]) => ({ productName, ...v }))
-        .sort((a, b) => a.productName.localeCompare(b.productName));
-
-      return {
-        ok: true as const,
-        summary: {
-          businessDayStart: start.toISOString(),
-          businessDayEnd: end.toISOString(),
-          venueName: venueRow?.value ?? DEFAULT_VENUE_NAME,
-          orderCount: orders.length,
-          products,
-          service:
-            serviceCount > 0
-              ? { count: serviceCount, totalTmt: round2(serviceTotal) }
-              : null,
-          delivery:
-            deliveryCount > 0
-              ? { count: deliveryCount, totalTmt: round2(deliveryTotal) }
-              : null,
-          discount:
-            discountCount > 0
-              ? { count: discountCount, totalTmt: round2(discountTotal) }
-              : null,
-          dayTotalTmt: round2(dayTotal),
-          reprints: await listReceiptReprints(prisma, start, end),
-        },
-      };
+      return { ok: true as const, summary: await daySummary(prisma, getBusinessDayRange()) };
     }
 
     case "orders.addLine": {

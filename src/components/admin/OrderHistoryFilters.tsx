@@ -5,6 +5,7 @@ import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import type { PosOrderListRow } from "@/lib/pos/order-list-row";
 import { orderTypeKey } from "@/lib/pos/receipt-reprint";
+import { sumSales } from "@/lib/pos/restaurant-sales";
 
 export type OrderFilters = {
   status: OrderStatus | null;
@@ -100,7 +101,7 @@ export function OrderHistoryFilters({
                 {rows.length}
               </span>
               <span className="block break-words text-sm tabular-nums text-stone-800">
-                {formatTmt(paid.reduce((sum, o) => sum + o.totalTmt, 0))}
+                {formatTmt(sumSales(paid).revenueTmt)}
               </span>
             </button>
           );

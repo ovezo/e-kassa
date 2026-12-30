@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { OrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { getBusinessDayRange } from "../../../business-day";
+import { restaurantTmt } from "../../../pos/restaurant-sales";
 import { getPeriodRanges, STATS_PERIODS } from "../../../stats-period";
 import { cashierDetail, cashierList } from "../cashier-stats";
 import { isActiveAdmin } from "../is-active-admin";
@@ -33,13 +34,16 @@ export async function handleStatsChannel(
         prisma.order.count({ where: whereClosedToday }),
         prisma.order.aggregate({
           where: whereClosedToday,
-          _sum: { totalTmt: true },
+          _sum: { totalTmt: true, deliveryFeeTmt: true },
         }),
         prisma.order.count({ where: { status: OrderStatus.OPEN } }),
       ]);
       return {
         closedOrdersToday,
-        revenueTmtToday: sumRow._sum.totalTmt ?? 0,
+        revenueTmtToday: restaurantTmt({
+          totalTmt: sumRow._sum.totalTmt ?? 0,
+          deliveryFeeTmt: sumRow._sum.deliveryFeeTmt ?? 0,
+        }),
         openOrders,
       };
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/LocaleProvider";
 import { useEffect, useId, useRef } from "react";
 
 const pickBtnClass =
@@ -16,6 +17,7 @@ export function ProductImageFileInput({
   selectedFileName,
   onSelect,
 }: ProductImageFileInputProps) {
+  const t = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
 
@@ -45,10 +47,10 @@ export function ProductImageFileInput({
         className={pickBtnClass}
         onClick={() => inputRef.current?.click()}
       >
-        {selectedFileName ? "Change file" : "Choose file"}
+        {t(selectedFileName ? "admin.catalog.fileChange" : "admin.catalog.fileChoose")}
       </button>
       <span className="max-w-[min(100%,14rem)] truncate text-sm text-stone-600">
-        {selectedFileName ?? "No file chosen"}
+        {selectedFileName ?? t("admin.catalog.fileNone")}
       </span>
     </div>
   );

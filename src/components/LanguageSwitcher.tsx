@@ -40,6 +40,9 @@ export function LanguageSwitcher({ variant = "stone" }: { variant?: Variant }) {
       <button type="button" className={seg("ru")} onClick={() => setLocale("ru")}>
         {t("lang.ru")}
       </button>
+      <button type="button" className={seg("tk")} onClick={() => setLocale("tk")}>
+        {t("lang.tk")}
+      </button>
     </div>
   );
 }

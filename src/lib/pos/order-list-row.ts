@@ -30,6 +30,8 @@ export type PosOrderListRow = OrderPeopleFields & {
   status: OrderStatus;
   openedAt: string;
   totalTmt: number;
+  /** Part of the total that goes to the courier. */
+  deliveryFeeTmt: number;
   table: { id: string; label: string } | null;
   closedByUserId?: string | null;
   cancelledByUserId?: string | null;

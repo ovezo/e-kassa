@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import Link from "next/link";
 import { useState } from "react";
 import { AttentionCard } from "@/components/admin/AttentionCard";
@@ -20,7 +21,7 @@ export default function AdminDashboardPage() {
   const { data: stats, loading, error } = useStats<DashboardStats>("stats.dashboard", request);
 
   const dateLabel = (key: string, options: Intl.DateTimeFormatOptions) =>
-    new Date(`${key}T12:00:00`).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US", options);
+    formatLocaleDate(`${key}T12:00:00`, locale, options);
   const hour = (key: string) => key.padStart(2, "0");
   const earlierLabel = t(`admin.dashboard.earlier.${request.period}`);
 
@@ -28,7 +29,6 @@ export default function AdminDashboardPage() {
     ? ([
         ["products", stats.parts.productsTmt],
         ["serviceFee", stats.parts.serviceTmt],
-        ["deliveryFee", stats.parts.deliveryTmt],
         ["discounts", -stats.parts.discountTmt],
       ] as const)
     : [];
@@ -100,6 +100,12 @@ export default function AdminDashboardPage() {
                     <dt>{t("admin.dashboard.total")}</dt>
                     <dd>{formatTmt(stats.current.revenueTmt)}</dd>
                   </div>
+                  {stats.parts.deliveryTmt > 0 ? (
+                    <div className="flex justify-between gap-3 border-t border-stone-200 py-1.5 text-stone-600">
+                      <dt>{t("admin.dashboard.deliveryFee")}</dt>
+                      <dd>{formatTmt(stats.parts.deliveryTmt)}</dd>
+                    </div>
+                  ) : null}
                 </dl>
               </StatsCard>
               <StatsCard title={t("admin.dashboard.cancelled")} note={t("admin.dashboard.cancelledNote")}>

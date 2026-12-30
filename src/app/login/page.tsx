@@ -121,7 +121,7 @@ function TillLoginPage() {
                   className="flex flex-col items-center justify-center rounded-xl border border-stone-200 bg-stone-50 p-4 text-center transition hover:bg-stone-100 active:scale-95"
                 >
                   <span className="font-medium text-stone-800">{u.displayName}</span>
-                  <span className="mt-1 text-xs text-stone-500">{u.role === "ADMIN" ? "Admin" : "Staff"}</span>
+                  <span className="mt-1 text-xs text-stone-500">{t(`role.${u.role}`)}</span>
                 </button>
               ))}
             </div>
@@ -130,7 +130,7 @@ function TillLoginPage() {
               <div className="flex items-center justify-between rounded-xl bg-stone-50 px-4 py-3 border border-stone-200">
                 <div>
                   <div className="font-medium text-stone-800">{selectedUser.displayName}</div>
-                  <div className="text-xs text-stone-500">{selectedUser.role === "ADMIN" ? "Admin" : "Staff"}</div>
+                  <div className="text-xs text-stone-500">{t(`role.${selectedUser.role}`)}</div>
                 </div>
                 <button
                   onClick={() => {

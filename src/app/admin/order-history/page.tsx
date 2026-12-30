@@ -6,7 +6,7 @@ import {
   OrderHistoryFilters,
 } from "@/components/admin/OrderHistoryFilters";
 import { PageHeader } from "@/components/PageHeader";
-import { DaySummaryReceiptView, type DaySummaryData } from "@/components/DaySummaryPrintView";
+import { DaySummaryReceiptView } from "@/components/DaySummaryPrintView";
 import { OrderReceiptDialog } from "@/components/pos/OrderReceiptDialog";
 import { PosOrderListCard } from "@/components/pos/PosOrderListCard";
 import { PosOrderListGrid, PosOrderListGridItem } from "@/components/pos/PosOrderListGrid";
@@ -19,10 +19,10 @@ import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { orderStatusKey, type PosOrderListRow } from "@/lib/pos/order-list-row";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
+import { daySummaryPrintPayload, type DaySummaryData } from "@/lib/pos/day-summary";
 import { attachReceiptLogo } from "@/lib/pos/receipt-print-logo";
 import { printReceiptSilent, printReceiptSystemDialog } from "@/lib/pos/print-receipt";
 import type { ReceiptPrintPayload } from "@/lib/pos/receipt-html";
-import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 import { addDays } from "@/lib/stats-period";
 
@@ -197,54 +197,13 @@ export default function AdminOrderHistoryPage() {
     const session = readSession();
     if (!session) return null;
 
-    const lines = daySummary.products.map((p, idx) => ({
-      id: `product-${idx}`,
-      productName: p.productName,
-      qty: p.qty,
-      unitPriceTmt: p.totalTmt / p.qty,
-      lineTotalTmt: p.totalTmt,
-    }));
-
-    let subtotal = daySummary.products.reduce((sum, p) => sum + p.totalTmt, 0);
-    const serviceTotal = daySummary.service?.totalTmt ?? 0;
-    const deliveryTotal = daySummary.delivery?.totalTmt ?? 0;
-
-    return {
-      venueName: settings.venue_name ?? DEFAULT_VENUE_NAME,
-      venueAddress: settings.venue_address ?? "",
-      cashierName: session.displayName,
-      customerLabel: `${t("admin.orderHistory.summaryTitle")} (${daySummary.orderCount} orders)`,
-      note: "",
-      timestamp: daySummary.businessDayStart,
-      orderType: OrderType.TABLE,
-      lines,
-      totals: {
-        subtotalTmt: subtotal,
-        serviceFeeTmt: serviceTotal,
-        deliveryFeeTmt: deliveryTotal,
-        totalTmt: daySummary.dayTotalTmt,
-        serviceFeeWaived: false,
-        discountTmt: daySummary.discount?.totalTmt ?? 0,
-      },
-      labels: {
-        kassir: t("pos.receipt.print.kassir"),
-        musderi: t("pos.receipt.print.musderi"),
-        bellik: t("pos.receipt.print.bellik"),
-        wagt: t("pos.receipt.print.wagt"),
-        sene: t("pos.receipt.print.sene"),
-        colProduct: t("pos.receipt.print.colProduct"),
-        colQty: t("pos.receipt.print.colQty"),
-        colPrice: t("pos.receipt.print.colPrice"),
-        colTotal: t("pos.receipt.print.colTotal"),
-        grandTotal: t("pos.receipt.print.grandTotal"),
-        eltipBerme: t("pos.receipt.print.eltipBerme"),
-        hyzmat: t("pos.receipt.print.hyzmat"),
-        arzanladys: t("pos.receipt.print.arzanladys"),
-        receiptNo: t("pos.receipt.print.receiptNo"),
-        footer: settings.receipt_footer ?? t("pos.receipt.print.footer"),
-      },
-      servicePct: settings.service_fee_percent ?? "10",
-    };
+    return daySummaryPrintPayload({
+      summary: daySummary,
+      title: t("admin.orderHistory.summaryTitle"),
+      userName: session.displayName,
+      settings,
+      t,
+    });
   }
 
   async function handlePrintDaySummary() {
@@ -408,7 +367,7 @@ export default function AdminOrderHistoryPage() {
           <DaySummaryReceiptView
             summary={daySummary}
             t={t}
-            locale={locale === "ru" ? "ru-RU" : "en-US"}
+            locale={locale}
           />
         </ReceiptModal>
       ) : null}

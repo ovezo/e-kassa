@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { OrderReceiptDialog } from "@/components/pos/OrderReceiptDialog";
@@ -125,7 +126,7 @@ export default function AdminReceiptsPage() {
                   ) : null}
                 </div>
                 <div className="text-sm text-stone-500">
-                  {new Date(r.lastPrintedAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-US", {
+                  {formatLocaleDate(r.lastPrintedAt, locale, {
                     dateStyle: "medium",
                     timeStyle: "short",
                   })}{" "}

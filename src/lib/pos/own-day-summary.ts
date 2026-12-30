@@ -3,6 +3,7 @@ import { formatBusinessDayRange } from "../business-day";
 import { formatOrderListDateTime } from "../format-datetime";
 import type { PrintReport } from "./receipt-html";
 import { orderTypeKey } from "./receipt-reprint";
+import { courierFees, restaurantTmt, salesByType, sumSales, type CourierFees } from "./restaurant-sales";
 
 export type OwnReceiptRow = {
   orderId: string;
@@ -12,7 +13,9 @@ export type OwnReceiptRow = {
   cancelReason: string | null;
   orderType: OrderType;
   tableLabel: string | null;
+  /** What the customer pays, with the courier's delivery fee in it. */
   totalTmt: number;
+  deliveryFeeTmt: number;
   finishedAt: string;
   openedByName: string;
 };
@@ -26,6 +29,17 @@ export type OwnDaySummary = {
   cancelled: OwnReceiptRow[];
 };
 
+/** Order types and courier money of the closed receipts. */
+export function ownSales(summary: OwnDaySummary): {
+  byType: ReturnType<typeof salesByType>;
+  courier: CourierFees | null;
+} {
+  return {
+    byType: salesByType(summary.closed.map((r) => ({ ...r, type: r.orderType }))),
+    courier: courierFees(summary.closed),
+  };
+}
+
 /** The same receipts as on screen, for the 80 mm printer. */
 export function ownDayReport(
   summary: OwnDaySummary,
@@ -34,7 +48,7 @@ export function ownDayReport(
 ): PrintReport {
   const section = (title: string, rows: OwnReceiptRow[]): PrintReport["sections"][number] => ({
     title: `${title} (${rows.length})`,
-    totalTmt: rows.reduce((sum, r) => sum + r.totalTmt, 0),
+    totalTmt: sumSales(rows).revenueTmt,
     rows: rows.map((r) => ({
       name: [
         r.receiptNo !== null ? `№ ${r.receiptNo}` : null,
@@ -42,7 +56,7 @@ export function ownDayReport(
       ]
         .filter(Boolean)
         .join(" · "),
-      amountTmt: r.totalTmt,
+      amountTmt: restaurantTmt(r),
       note: r.cancelReason ?? undefined,
       detail: `${formatOrderListDateTime(r.finishedAt, locale)} · ${t("pos.order.openedBy")}: ${r.openedByName}`,
     })),
@@ -52,7 +66,7 @@ export function ownDayReport(
     period: formatBusinessDayRange(
       new Date(summary.businessDayStart),
       new Date(summary.businessDayEnd),
-      locale === "ru" ? "ru-RU" : "en-US",
+      locale,
     ),
     sections: [
       section(t("admin.orderHistory.closed"), summary.closed),

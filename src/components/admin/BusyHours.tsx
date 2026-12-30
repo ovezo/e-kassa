@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { BUSINESS_DAY_START_HOUR } from "@/lib/business-day";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { StatsCard } from "./stats-ui";
@@ -15,7 +16,7 @@ export function BusyHours({ counts }: { counts: number[][] }) {
   const max = Math.max(1, ...counts.flat());
   // 1 January 2024 was a Monday.
   const dayName = (day: number) =>
-    new Date(2024, 0, 1 + day).toLocaleDateString(locale === "ru" ? "ru-RU" : "en-US", {
+    formatLocaleDate(new Date(2024, 0, 1 + day), locale, {
       weekday: "short",
     });
   const hourName = (i: number) => String(HOURS[i]).padStart(2, "0");

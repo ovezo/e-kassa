@@ -1,26 +1,16 @@
 "use client";
 
 import { formatTmt } from "@/lib/format-money";
+import { formatLocaleDate } from "@/lib/format-datetime";
 import { formatBusinessDayRange } from "@/lib/business-day";
-import { orderTypeKey, type ReceiptReprintRow } from "@/lib/pos/receipt-reprint";
-
-export type DaySummaryData = {
-  businessDayStart: string;
-  businessDayEnd: string;
-  venueName: string;
-  orderCount: number;
-  products: { productName: string; qty: number; totalTmt: number }[];
-  service: { count: number; totalTmt: number } | null;
-  delivery: { count: number; totalTmt: number } | null;
-  discount: { count: number; totalTmt: number } | null;
-  dayTotalTmt: number;
-  reprints: ReceiptReprintRow[];
-};
+import { SalesTypeSummary } from "@/components/pos/SalesTypeSummary";
+import type { DaySummaryData } from "@/lib/pos/day-summary";
+import { orderTypeKey } from "@/lib/pos/receipt-reprint";
 
 type DaySummaryReceiptViewProps = {
   summary: DaySummaryData;
   t: (key: string, params?: Record<string, string>) => string;
-  locale?: string;
+  locale: string;
 };
 
 export function DaySummaryReceiptView({ summary, t, locale }: DaySummaryReceiptViewProps) {
@@ -62,12 +52,6 @@ export function DaySummaryReceiptView({ summary, t, locale }: DaySummaryReceiptV
             <dd className="font-medium text-stone-900">{formatTmt(summary.service.totalTmt)}</dd>
           </div>
         ) : null}
-        {summary.delivery ? (
-          <div className="flex justify-between text-stone-600">
-            <dt>{t("pos.history.deliveryLine", { count: String(summary.delivery.count) })}</dt>
-            <dd className="font-medium text-stone-900">{formatTmt(summary.delivery.totalTmt)}</dd>
-          </div>
-        ) : null}
         {summary.discount ? (
           <div className="flex justify-between text-stone-600">
             <dt>{t("pos.history.discountLine", { count: String(summary.discount.count) })}</dt>
@@ -79,6 +63,8 @@ export function DaySummaryReceiptView({ summary, t, locale }: DaySummaryReceiptV
           <dd>{formatTmt(summary.dayTotalTmt)}</dd>
         </div>
       </dl>
+
+      <SalesTypeSummary byType={summary.byType} courier={summary.delivery} />
 
       {summary.reprints.length > 0 ? (
         <section className="mt-5 border-t border-stone-300 pt-3 text-left text-sm">
@@ -100,7 +86,7 @@ export function DaySummaryReceiptView({ summary, t, locale }: DaySummaryReceiptV
                 </div>
                 <div className="break-words font-medium text-stone-900">{r.reason}</div>
                 <div className="text-xs text-stone-500">
-                  {new Date(r.printedAt).toLocaleString(locale, {
+                  {formatLocaleDate(r.printedAt, locale, {
                     month: "short",
                     day: "numeric",
                     hour: "2-digit",
