@@ -28,6 +28,7 @@ import {
   printedReceiptNo,
   recordReceiptPrint,
 } from "../receipt-prints";
+import { resetOrders } from "../reset-orders";
 import {
   adjustSaleQty,
   deductForSale,
@@ -900,6 +901,14 @@ export async function handleOrdersChannel(
         payload: { orderId },
       });
       return { ok: true as const, discarded: true as const };
+    }
+
+    case "orders.resetAll": {
+      const parsed = z
+        .object({ actorUserId: z.string(), password: z.string().min(1).max(128) })
+        .safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      return resetOrders(prisma, parsed.data);
     }
 
     default:

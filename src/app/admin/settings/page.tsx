@@ -4,6 +4,7 @@ import { ReasonPresetsSettings } from "@/components/admin/ReasonPresetsSettings"
 import { ReceiptPrintLimitSettings } from "@/components/admin/ReceiptPrintLimitSettings";
 import { ReceiptTemplateSettings } from "@/components/admin/ReceiptTemplateSettings";
 import { RemoteSyncSettings } from "@/components/admin/RemoteSyncSettings";
+import { ResetOrdersSettings } from "@/components/admin/ResetOrdersSettings";
 import { PageHeader } from "@/components/PageHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IS_CLOUD_PANEL } from "@/lib/cloud-panel";
@@ -133,6 +134,8 @@ export default function AdminSettingsPage() {
             />
           ))}
           <RemoteSyncSettings actorUserId={actorId} />
+          {/* Orders belong to the restaurant computer; the phone cannot delete them. */}
+          {IS_CLOUD_PANEL ? null : <ResetOrdersSettings actorUserId={actorId} />}
         </>
       ) : (
         <p className="text-stone-500">{t("common.loading")}</p>

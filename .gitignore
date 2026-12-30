@@ -48,6 +48,8 @@ yarn-error.log*
 /prisma/dev.db
 /prisma/dev.db-journal
 /prisma/unikassa-template.db
+# copies made before "Reset orders"; they hold user data
+/prisma/*-before-reset-*.db
 
 # typescript
 *.tsbuildinfo

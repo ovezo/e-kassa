@@ -13,6 +13,8 @@ export type SyncTable = {
   keepWhileUsedBy?: { table: string; column: string };
   /** Only the restaurant writes these, so they are pushed in separate chunks. */
   history?: boolean;
+  /** Deleted rows go before new ones arrive, because a new row may reuse their unique number. */
+  deleteFirst?: boolean;
 };
 
 /** Everything that is synced, parents before children. */
@@ -83,7 +85,7 @@ export const SYNC_TABLES: SyncTable[] = [
       { column: "orderLineId", table: "OrderLine", required: false },
     ],
   },
-  { name: "Receipt", key: "orderId", history: true },
+  { name: "Receipt", key: "orderId", history: true, deleteFirst: true },
   {
     name: "AuditLog",
     key: "id",

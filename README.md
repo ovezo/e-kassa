@@ -106,6 +106,10 @@ Setup:
 
 After a release that adds a migration, update the restaurant PC and wait for a sync (or press Sync) before deploying the panel.
 
+## Reset orders
+
+**Admin → Settings → Reset orders** (restaurant computer only) deletes all orders and what came from them, and asks for the admin's password. A copy of the database is saved first in the same folder, as `unikassa-before-reset-<time>.db`. The next sync removes the orders from Turso too. Code: `src/lib/server/ipc/reset-orders.ts`.
+
 ## Windows touch keyboard
 
 On Windows the till app opens the touch keyboard when a field that has to be typed into is tapped, and closes it when the field is left. Fields next to the app's own number pad carry `data-number-pad` and do not open it. If Windows does not show the touch keyboard, the classic on-screen keyboard (`osk.exe`) opens instead and stays open until it is closed by hand. `[keyboard]` lines in `unikassa.log` say which one opened. Code: `electron/services/touch-keyboard.ts` and `src/components/TouchKeyboard.tsx`.

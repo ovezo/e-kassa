@@ -345,7 +345,10 @@ async function pushHistory(
   columns: Columns,
   outgoing: Outgoing,
 ): Promise<void> {
-  for (const { table, rows } of outgoing.tables.filter((c) => c.table.history)) {
+  for (const change of outgoing.tables.filter((c) => c.table.history)) {
+    const { table, rows } = change;
+    const gone = table.deleteFirst ? keysWithoutRow(change, columns) : [];
+    if (gone.length > 0) await cloud.write([BEGIN_APPLY, deleteRows(table, gone), END_APPLY]);
     const keyIndex = copiedColumns(table, columns).indexOf(table.key);
     for (let i = 0; i < rows.length; i += PUSH_CHUNK_ROWS) {
       const chunk = rows.slice(i, i + PUSH_CHUNK_ROWS);
