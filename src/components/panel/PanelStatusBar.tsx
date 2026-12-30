@@ -6,6 +6,8 @@ import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { fetchPanelStatus, PANEL_CHANGED_EVENT, type PanelStatus } from "@/lib/panel-api";
 
 const REFRESH_DELAY_MS = 800;
+/** The restaurant syncs by itself, so the time moves on while the page stays open. */
+const POLL_MS = 60_000;
 
 /** Tells how old the figures are and whether changes still wait for the restaurant's Sync. */
 export function PanelStatusBar({ initial }: { initial: PanelStatus }) {
@@ -15,15 +17,21 @@ export function PanelStatusBar({ initial }: { initial: PanelStatus }) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () => void fetchPanelStatus().then(setStatus, () => undefined);
     const refresh = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        fetchPanelStatus().then(setStatus, () => undefined);
-      }, REFRESH_DELAY_MS);
+      timer = setTimeout(load, REFRESH_DELAY_MS);
     };
+    const loadIfVisible = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    const poll = setInterval(loadIfVisible, POLL_MS);
+    document.addEventListener("visibilitychange", loadIfVisible);
     window.addEventListener(PANEL_CHANGED_EVENT, refresh);
     return () => {
       clearTimeout(timer);
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", loadIfVisible);
       window.removeEventListener(PANEL_CHANGED_EVENT, refresh);
     };
   }, []);

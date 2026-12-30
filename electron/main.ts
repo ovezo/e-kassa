@@ -369,7 +369,7 @@ app.whenReady().then(async () => {
 
   const { getPrisma, disconnectPrisma } = await import("./db/prisma");
   const { registerIpcHandlers } = await import("./ipc/register");
-  const { prepareRemoteSync } = await import("./services/remote-sync");
+  const { prepareRemoteSync, startAutoSync, stopAutoSync } = await import("./services/remote-sync");
 
   let prisma;
   try {
@@ -385,6 +385,7 @@ app.whenReady().then(async () => {
 
   await prepareRemoteSync(prisma);
   registerIpcHandlers(prisma);
+  startAutoSync(prisma);
   appendLog("IPC registered, opening window");
   focusOrCreateMainWindow();
 
@@ -395,6 +396,7 @@ app.whenReady().then(async () => {
   });
 
   app.on("before-quit", () => {
+    stopAutoSync();
     killNextChild();
     void disconnectPrisma();
   });

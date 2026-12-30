@@ -83,10 +83,10 @@ Running **Electron without** `NODE_ENV=development` (e.g. after a build) will **
 The restaurant keeps working on its own SQLite file, also without internet. A Turso (libSQL) database holds a shared copy:
 
 ```
-Restaurant PC (Electron, SQLite)  <-- Sync button -->  Turso  <-->  Vercel (admin pages)  <-->  phone
+Restaurant PC (Electron, SQLite)  <-- Sync, every 5 min -->  Turso  <-->  Vercel (admin pages)  <-->  phone
 ```
 
-- **Sync** ([`src/lib/server/sync`](src/lib/server/sync)): triggers note changed rows on both sides in `SyncChange`. Sync pulls the phone's changes, then pushes ours. If both sides changed a row, the later change wins. Stock balances are summed from movements, so both sides count. The first sync sends everything and creates the tables in Turso; later migrations are carried over too.
+- **Sync** ([`src/lib/server/sync`](src/lib/server/sync)): triggers note changed rows on both sides in `SyncChange`. Sync pulls the phone's changes, then pushes ours. If both sides changed a row, the later change wins. Stock balances are summed from movements, so both sides count. The first sync sends everything and creates the tables in Turso; later migrations are carried over too. It runs by itself 15 seconds after the app starts and then every 5 minutes ([`remote-sync.ts`](electron/services/remote-sync.ts)); the button starts one right away. The time of the last sync is shown next to it.
 - **Panel** ([`/api/panel`](src/app/api/panel/route.ts)): the same admin pages, built with `VERCEL=1`. Requires a sign-in; opening, closing and printing orders is refused there. Photos and the receipt logo are files on the restaurant PC and are not synced.
 - One Turso database belongs to one restaurant database. Use a separate one for testing.
 
@@ -104,7 +104,7 @@ Setup:
 3. In the Vercel project, set `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `PANEL_PASSWORD` (at least 12 characters), then deploy.
 4. On the phone, sign in with an admin's login name and the **panel password** (not the till password).
 
-After a release that adds a migration, update the restaurant PC and press Sync before deploying the panel.
+After a release that adds a migration, update the restaurant PC and wait for a sync (or press Sync) before deploying the panel.
 
 ## Windows installer
 

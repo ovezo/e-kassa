@@ -1,26 +1,59 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useOutdatedPage } from "@/components/sync/use-outdated-page";
 import { unikassaInvoke } from "@/lib/electron-api";
-import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import { formatLocaleDate } from "@/lib/format-datetime";
+import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import { syncErrorKey } from "@/lib/sync-errors";
 
-type SyncStatus = { configured?: boolean; lastSyncedAt?: string | null };
+type SyncStatus = {
+  configured?: boolean;
+  lastSyncedAt?: string | null;
+  lastErrorCode?: string | null;
+  lastPulledAt?: string | null;
+};
 type SyncRun = { ok: true; pulled: number; pushed: number } | { ok: false; code: string };
 
 const DONE_MESSAGE_MS = 5000;
+/** Reads only the local database. */
+const STATUS_POLL_MS = 5000;
 
-/** Exchanges changes with the phone panel. Shown only in the restaurant app once it is set up. */
+function formatSyncTime(iso: string, locale: string): string {
+  const isToday = new Date(iso).toDateString() === new Date().toDateString();
+  return formatLocaleDate(
+    iso,
+    locale,
+    {
+      ...(isToday ? {} : { day: "numeric", month: "short" }),
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+    "en-GB",
+  );
+}
+
+/**
+ * Shows when the app last exchanged changes with the phone panel, which it does by itself every
+ * few minutes, and starts a sync at once. Shown only in the restaurant app once it is set up.
+ */
 export function SyncButton() {
   const t = useTranslations();
+  const { locale } = useLocale();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
 
   useEffect(() => {
     if (!window.unikassa) return;
-    unikassaInvoke<SyncStatus>("sync.status").then(setStatus, () => setStatus(null));
+    const load = () =>
+      void unikassaInvoke<SyncStatus>("sync.status").then(setStatus, () => undefined);
+    load();
+    const timer = setInterval(load, STATUS_POLL_MS);
+    return () => clearInterval(timer);
   }, []);
+
+  const outdated = useOutdatedPage(status?.lastPulledAt);
 
   useEffect(() => {
     if (!message || message.isError) return;
@@ -44,7 +77,12 @@ export function SyncButton() {
         window.location.reload();
         return;
       }
-      setStatus({ configured: true, lastSyncedAt: new Date().toISOString() });
+      setStatus((prev) => ({
+        ...prev,
+        configured: true,
+        lastSyncedAt: new Date().toISOString(),
+        lastErrorCode: null,
+      }));
       setMessage({ text: t("sync.done"), isError: false });
     } catch {
       setMessage({ text: t("sync.err.failed"), isError: true });
@@ -54,16 +92,23 @@ export function SyncButton() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative flex items-center gap-2">
+      <div className="max-w-52 text-right text-xs leading-tight text-stone-500">
+        <p className="tabular-nums">
+          {status.lastSyncedAt
+            ? t("sync.last", { time: formatSyncTime(status.lastSyncedAt, locale) })
+            : t("sync.never")}
+        </p>
+        {status.lastErrorCode ? (
+          <p className="font-medium text-red-700" title={t(syncErrorKey(status.lastErrorCode))}>
+            {t("sync.autoFailed")}
+          </p>
+        ) : null}
+      </div>
       <button
         type="button"
         disabled={busy}
         onClick={() => void sync()}
-        title={
-          status.lastSyncedAt
-            ? t("sync.last", { time: new Date(status.lastSyncedAt).toLocaleString() })
-            : t("sync.never")
-        }
         className="min-h-[44px] touch-manipulation rounded-xl border border-stone-300 bg-white px-4 py-2 text-base text-stone-700 hover:bg-stone-100 disabled:opacity-50"
       >
         {busy ? t("sync.running") : t("sync.button")}
@@ -80,6 +125,14 @@ export function SyncButton() {
         >
           {message.text}
         </p>
+      ) : outdated ? (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 shadow-lg"
+        >
+          {t("sync.newData")}
+        </button>
       ) : null}
     </div>
   );
