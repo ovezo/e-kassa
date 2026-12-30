@@ -9,6 +9,7 @@ import { handleStatsChannel } from "./channels/stats";
 import { handleStockChannel } from "./channels/stock";
 import { handleTableChannel } from "./channels/tables";
 import { handleUserChannel } from "./channels/users";
+import { handleWaiterChannel } from "./channels/waiters";
 
 export async function dispatchIpc(
   prisma: PrismaClient,
@@ -32,6 +33,9 @@ export async function dispatchIpc(
   }
   if (channel.startsWith("tables.")) {
     return handleTableChannel(prisma, channel, payload);
+  }
+  if (channel.startsWith("waiters.")) {
+    return handleWaiterChannel(prisma, channel, payload);
   }
   if (channel.startsWith("settings.")) {
     return handleSettingsChannel(prisma, channel, payload);

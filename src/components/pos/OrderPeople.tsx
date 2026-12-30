@@ -4,11 +4,12 @@ import { formatOrderListDateTime } from "@/lib/format-datetime";
 import { useLocale, useTranslations } from "@/lib/i18n/LocaleProvider";
 import type { OrderPeopleFields } from "@/lib/pos/order-list-row";
 
-/** Who opened the order and who closed or cancelled it, with the times. */
+/** The waiter, who opened the order and who closed or cancelled it, with the times. */
 export function OrderPeople({ order }: { order: OrderPeopleFields }) {
   const t = useTranslations();
   const { locale } = useLocale();
   const steps = [{ key: "pos.order.openedBy", name: order.openedBy?.displayName, at: order.openedAt }];
+  if (order.waiter) steps.unshift({ key: "pos.waiter.label", name: order.waiter.name, at: "" });
   if (order.status === "CLOSED") {
     steps.push({ key: "pos.order.closedBy", name: order.closedByName ?? undefined, at: order.closedAt ?? "" });
   }

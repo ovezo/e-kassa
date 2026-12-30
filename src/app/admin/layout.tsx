@@ -113,6 +113,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           </Link>
           <Link
             className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
+            href="/admin/bonuses"
+          >
+            {t("admin.nav.bonuses")}
+          </Link>
+          <Link
+            className="min-h-[44px] touch-manipulation rounded-xl px-3 py-2.5 hover:bg-amber-100 sm:px-4"
             href="/admin/users"
           >
             {t("admin.nav.users")}

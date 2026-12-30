@@ -2,8 +2,10 @@ import type { PrismaClient } from "@prisma/client";
 import { OrderStatus } from "@prisma/client";
 import { z } from "zod";
 import { getBusinessDayRange } from "../../../business-day";
+import { BONUS_KINDS } from "../../../pos/bonus";
 import { restaurantTmt } from "../../../pos/restaurant-sales";
 import { getPeriodRanges, STATS_PERIODS } from "../../../stats-period";
+import { bonusOrders, bonusReport } from "../bonus-stats";
 import { cashierDetail, cashierList } from "../cashier-stats";
 import { isActiveAdmin } from "../is-active-admin";
 import { closedOrdersIn } from "../order-period";
@@ -18,7 +20,9 @@ const statsSchema = z
     period: z.enum(STATS_PERIODS),
     from: dateSchema.optional(),
     to: dateSchema.optional(),
+    /** A user; for bonusOrders of kind "waiter", a waiter. */
     userId: z.string().optional(),
+    bonusKind: z.enum(BONUS_KINDS).optional(),
   })
   .refine((q) => q.period !== "custom" || (q.from && q.to && q.from <= q.to));
 
@@ -49,10 +53,12 @@ export async function handleStatsChannel(
     }
     case "stats.dashboard":
     case "stats.cashiers":
-    case "stats.cashier": {
+    case "stats.cashier":
+    case "stats.bonuses":
+    case "stats.bonusOrders": {
       const parsed = statsSchema.safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
-      const { actorUserId, period, from, to, userId } = parsed.data;
+      const { actorUserId, period, from, to, userId, bonusKind } = parsed.data;
       if (!(await isActiveAdmin(prisma, actorUserId))) {
         return { ok: false as const, error: "Forbidden" };
       }
@@ -64,6 +70,14 @@ export async function handleStatsChannel(
       }
       if (channel === "stats.cashiers") {
         return { ok: true as const, data: await cashierList(prisma, ranges) };
+      }
+      if (channel === "stats.bonuses") {
+        return { ok: true as const, data: await bonusReport(prisma, ranges.current) };
+      }
+      if (channel === "stats.bonusOrders") {
+        if (!userId || !bonusKind) return { ok: false as const, error: "Invalid input" };
+        const data = await bonusOrders(prisma, bonusKind, userId, ranges.current);
+        return data ? { ok: true as const, data } : { ok: false as const, error: "Person not found" };
       }
       const detail = userId ? await cashierDetail(prisma, userId, ranges) : null;
       return detail

@@ -19,6 +19,7 @@ import {
 } from "@/lib/pos/receipt-print";
 import { DeliveryFeeRow } from "@/components/pos/DeliveryFeeRow";
 import { DiscountRow } from "@/components/pos/DiscountRow";
+import { OrderWaiterRow } from "@/components/pos/OrderWaiterRow";
 import { ReasonDialog } from "@/components/pos/ReasonDialog";
 import { ReprintReasonDialog } from "@/components/pos/ReprintReasonDialog";
 import { ServiceFeeRow } from "@/components/pos/ServiceFeeRow";
@@ -32,6 +33,7 @@ import {
   receiptPrintLabels,
 } from "@/lib/pos/receipt-print-payload";
 import { parseReceiptTemplate, RECEIPT_TEMPLATE_SETTING } from "@/lib/pos/receipt-template";
+import { fetchActiveWaiters, type WaiterRow } from "@/lib/pos/waiter";
 import { DEFAULT_VENUE_NAME } from "@/lib/pos/venue";
 import { readSession } from "@/lib/session";
 import { productImageDisplayUrl } from "@/lib/product-image-url";
@@ -79,6 +81,7 @@ type OrderDetail = {
   cancelReason: string | null;
   cancelledByName: string | null;
   openedBy: { id: string; displayName: string };
+  waiter: { id: string; name: string } | null;
 };
 
 type CategoryRow = { id: string; name: string; sortOrder: number; active: boolean };
@@ -140,13 +143,19 @@ export function OrderWorkspace() {
   const initialOrderId = useRef(search.get("id"));
   const initialPendingType = useRef(search.get("type") as OrderType | null);
   const initialPendingTableId = useRef(search.get("tableId"));
+  const initialPendingWaiterId = useRef(search.get("waiterId"));
   
   const [pendingOrderContext, setPendingOrderContext] = useState<{
     type: OrderType;
     tableId: string | null;
+    waiterId: string | null;
   } | null>(
     initialPendingType.current
-      ? { type: initialPendingType.current, tableId: initialPendingTableId.current }
+      ? {
+          type: initialPendingType.current,
+          tableId: initialPendingTableId.current,
+          waiterId: initialPendingWaiterId.current,
+        }
       : null
   );
 
@@ -169,6 +178,7 @@ export function OrderWorkspace() {
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [waiters, setWaiters] = useState<WaiterRow[]>([]);
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -239,11 +249,13 @@ export function OrderWorkspace() {
   }, [categoriesWithProducts]);
 
   const loadCatalog = useCallback(async () => {
-    const [cats, prods, cfg] = await Promise.all([
+    const [cats, prods, cfg, activeWaiters] = await Promise.all([
       unikassaInvoke<CategoryRow[]>("categories.list"),
       unikassaInvoke<ProductRow[]>("products.list", {}),
       unikassaInvoke<Record<string, string>>("settings.getAll"),
+      fetchActiveWaiters(),
     ]);
+    setWaiters(activeWaiters);
     setCategories(cats.filter((c) => c.active));
     setProducts(prods);
     setSettings(cfg);
@@ -358,6 +370,29 @@ export function OrderWorkspace() {
     }
   }
 
+  /** Before the first item there is no order yet, so the choice waits for it. */
+  async function pickWaiter(waiterId: string) {
+    if (!session) return;
+    if (!order) {
+      setPendingOrderContext((c) => (c ? { ...c, waiterId } : c));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await unikassaInvoke<{ ok: boolean; order?: OrderDetail; error?: string }>(
+        "orders.setWaiter",
+        { orderId: order.id, waiterId, actorUserId: session.id },
+      );
+      if (!res.ok || !res.order) setError(res.error ?? "Update failed");
+      else setOrder(res.order);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function adjustDeliveryFee(delta: number) {
     if (!order || !session || !orderIsOpen || viewOrder?.type !== OrderType.TAKEAWAY_DELIVERY) return;
     setBusy(true);
@@ -422,6 +457,7 @@ export function OrderWorkspace() {
         }>("orders.createWithLine", {
           type: pendingOrderContext.type,
           tableId: pendingOrderContext.tableId,
+          waiterId: pendingOrderContext.waiterId,
           productId,
           qty: 1,
           actorUserId: session.id,
@@ -491,6 +527,7 @@ export function OrderWorkspace() {
       if (isLastLine) {
         const orderType = order.type;
         const tableId = order.tableId;
+        const waiterId = order.waiter?.id ?? null;
         
         const deleteRes = await unikassaInvoke<{ ok: boolean; discarded?: boolean; error?: string }>(
           "orders.discardIfEmpty",
@@ -499,10 +536,11 @@ export function OrderWorkspace() {
         
         if (deleteRes.ok && deleteRes.discarded) {
           setOrder(null);
-          setPendingOrderContext({ type: orderType, tableId });
+          setPendingOrderContext({ type: orderType, tableId, waiterId });
           
           const params = new URLSearchParams({ type: orderType });
           if (tableId) params.set("tableId", tableId);
+          if (waiterId) params.set("waiterId", waiterId);
           window.history.replaceState(null, "", `/pos/order?${params.toString()}`);
         }
       }
@@ -644,6 +682,7 @@ export function OrderWorkspace() {
     cancelReason: null,
     cancelledByName: null,
     openedBy: { id: session?.id ?? "", displayName: session?.displayName ?? "" },
+    waiter: waiters.find((w) => w.id === pendingOrderContext.waiterId) ?? null,
   } as OrderDetail : null;
 
   if (!viewOrder && !mockOrderForPending) return null;
@@ -767,6 +806,16 @@ export function OrderWorkspace() {
         </section>
 
         <aside className="flex h-full min-h-0 w-[min(100%,300px)] min-w-[300px] shrink-0 flex-col self-stretch border-l border-stone-200 bg-white">
+          {displayOrder.type === OrderType.TABLE ? (
+            <OrderWaiterRow
+              name={displayOrder.waiter?.name ?? null}
+              selectedId={displayOrder.waiter?.id ?? null}
+              waiters={waiters}
+              editable={displayOrder.status === OrderStatus.OPEN}
+              busy={busy}
+              onPick={(waiterId) => void pickWaiter(waiterId)}
+            />
+          ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-5">
             <ul className="divide-y divide-stone-100">
               {displayOrder.lines.length === 0 ? (

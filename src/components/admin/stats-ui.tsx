@@ -6,6 +6,7 @@ import type { SalesMetric, StatsRequest } from "@/lib/dashboard-stats";
 import { unikassaInvoke } from "@/lib/electron-api";
 import { formatTmt } from "@/lib/format-money";
 import { useTranslations } from "@/lib/i18n/LocaleProvider";
+import type { BonusKind } from "@/lib/pos/bonus";
 import { readSession } from "@/lib/session";
 import { STATS_PERIODS } from "@/lib/stats-period";
 
@@ -185,7 +186,12 @@ export function PeriodPicker({
 }
 
 /** Loads a stats channel; keeps showing the last figures while the next ones load. */
-export function useStats<T>(channel: string, request: StatsRequest, userId?: string) {
+export function useStats<T>(
+  channel: string,
+  request: StatsRequest,
+  userId?: string,
+  bonusKind?: BonusKind,
+) {
   const t = useTranslations();
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
@@ -202,6 +208,7 @@ export function useStats<T>(channel: string, request: StatsRequest, userId?: str
       from,
       to,
       userId,
+      bonusKind,
     })
       .then((res) => {
         if (!current) return;
@@ -217,7 +224,7 @@ export function useStats<T>(channel: string, request: StatsRequest, userId?: str
     return () => {
       current = false;
     };
-  }, [channel, period, from, to, userId, t]);
+  }, [channel, period, from, to, userId, bonusKind, t]);
 
   useEffect(() => load(), [load]);
 

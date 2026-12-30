@@ -7,6 +7,7 @@ import {
   defaultDeliveryFeeTmt,
   DELIVERY_FEE_STEP_TMT,
 } from "../../../pos/delivery-fee";
+import { bonusFor } from "../../../pos/bonus";
 import { calcDiscountTmt, isValidDiscount } from "../../../pos/discount";
 import { REPRINT_REASON_MAX_LENGTH } from "../../../pos/receipt-reprint";
 import { audit } from "../audit";
@@ -84,12 +85,14 @@ const orderTypeSchema = z.nativeEnum(OrderType);
 const createSchema = z.object({
   type: orderTypeSchema,
   tableId: z.string().nullable().optional(),
+  waiterId: z.string().nullable().optional(),
   actorUserId: z.string(),
 });
 
 const createWithLineSchema = z.object({
   type: orderTypeSchema,
   tableId: z.string().nullable().optional(),
+  waiterId: z.string().nullable().optional(),
   productId: z.string(),
   qty: z.number().int().min(1).max(99).optional(),
   actorUserId: z.string(),
@@ -132,6 +135,12 @@ const cancelSchema = z.object({
   orderId: z.string(),
   actorUserId: z.string(),
   reason: z.string().trim().min(1).max(REPRINT_REASON_MAX_LENGTH),
+});
+
+const setWaiterSchema = z.object({
+  orderId: z.string(),
+  waiterId: z.string(),
+  actorUserId: z.string(),
 });
 
 const setServiceFeeWaivedSchema = z.object({
@@ -200,8 +209,35 @@ const listByDateRangeSchema = z.object({
   endDate: z.string(),
 });
 
+/** Null when an order may be opened here; otherwise the reason why not. */
+async function checkPlace(
+  prisma: PrismaClient,
+  { type, tableId, waiterId }: { type: OrderType; tableId: string | null; waiterId: string | null },
+): Promise<string | null> {
+  if (type !== OrderType.TABLE) {
+    if (tableId) return "Take-away orders cannot have a table";
+    if (waiterId) return "Take-away orders cannot have a waiter";
+    return null;
+  }
+  if (!tableId) return "Table is required";
+  const table = await prisma.cafeTable.findFirst({ where: { id: tableId, active: true } });
+  if (!table) return "Table not found";
+  const openOnTable = await prisma.order.count({
+    where: { tableId, status: OrderStatus.OPEN, type: OrderType.TABLE },
+  });
+  if (openOnTable > 0) return "This table already has an open order";
+  if (waiterId) {
+    const waiter = await prisma.waiter.findFirst({ where: { id: waiterId, active: true } });
+    return waiter ? null : "Waiter not found";
+  }
+  // Until an admin adds waiters, tables work without one.
+  const waiters = await prisma.waiter.count({ where: { active: true } });
+  return waiters > 0 ? "Waiter is required" : null;
+}
+
 const orderInclude = {
   table: { select: { id: true, label: true } },
+  waiter: { select: { id: true, name: true } },
   lines: { orderBy: { createdAt: "asc" as const } },
   openedBy: { select: { id: true, displayName: true } },
 } as const;
@@ -217,25 +253,13 @@ export async function handleOrdersChannel(
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
       const { type, actorUserId } = parsed.data;
       const tableId = parsed.data.tableId ?? null;
+      const waiterId = parsed.data.waiterId ?? null;
 
       const user = await prisma.user.findUnique({ where: { id: actorUserId } });
       if (!user?.active) return { ok: false as const, error: "Invalid user" };
 
-      if (type === OrderType.TABLE) {
-        if (!tableId) return { ok: false as const, error: "Table is required" };
-        const table = await prisma.cafeTable.findFirst({
-          where: { id: tableId, active: true },
-        });
-        if (!table) return { ok: false as const, error: "Table not found" };
-        const openOnTable = await prisma.order.count({
-          where: { tableId, status: OrderStatus.OPEN, type: OrderType.TABLE },
-        });
-        if (openOnTable > 0) {
-          return { ok: false as const, error: "This table already has an open order" };
-        }
-      } else if (tableId) {
-        return { ok: false as const, error: "Take-away orders cannot have a table" };
-      }
+      const placeError = await checkPlace(prisma, { type, tableId, waiterId });
+      if (placeError) return { ok: false as const, error: placeError };
 
       const settings = await loadFeeSettings(prisma);
       const initialDeliveryFeeTmt =
@@ -246,6 +270,7 @@ export async function handleOrdersChannel(
           type,
           status: OrderStatus.OPEN,
           tableId: type === OrderType.TABLE ? tableId : null,
+          waiterId,
           openedByUserId: actorUserId,
           deliveryFeeTmt: initialDeliveryFeeTmt,
           totalTmt: initialDeliveryFeeTmt,
@@ -266,26 +291,14 @@ export async function handleOrdersChannel(
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
       const { type, actorUserId, productId } = parsed.data;
       const tableId = parsed.data.tableId ?? null;
+      const waiterId = parsed.data.waiterId ?? null;
       const qtyAdd = parsed.data.qty ?? 1;
 
       const user = await prisma.user.findUnique({ where: { id: actorUserId } });
       if (!user?.active) return { ok: false as const, error: "Invalid user" };
 
-      if (type === OrderType.TABLE) {
-        if (!tableId) return { ok: false as const, error: "Table is required" };
-        const table = await prisma.cafeTable.findFirst({
-          where: { id: tableId, active: true },
-        });
-        if (!table) return { ok: false as const, error: "Table not found" };
-        const openOnTable = await prisma.order.count({
-          where: { tableId, status: OrderStatus.OPEN, type: OrderType.TABLE },
-        });
-        if (openOnTable > 0) {
-          return { ok: false as const, error: "This table already has an open order" };
-        }
-      } else if (tableId) {
-        return { ok: false as const, error: "Take-away orders cannot have a table" };
-      }
+      const placeError = await checkPlace(prisma, { type, tableId, waiterId });
+      if (placeError) return { ok: false as const, error: placeError };
 
       const product = await prisma.product.findFirst({
         where: { id: productId, active: true },
@@ -306,6 +319,7 @@ export async function handleOrdersChannel(
             type,
             status: OrderStatus.OPEN,
             tableId: type === OrderType.TABLE ? tableId : null,
+            waiterId,
             openedByUserId: actorUserId,
             deliveryFeeTmt: initialDeliveryFeeTmt,
           },
@@ -362,6 +376,7 @@ export async function handleOrdersChannel(
         orderBy: { openedAt: "desc" },
         include: {
           table: { select: { id: true, label: true } },
+          waiter: { select: { id: true, name: true } },
           openedBy: { select: { id: true, displayName: true } },
           lines: { select: { productName: true, qty: true }, orderBy: { createdAt: "asc" } },
         },
@@ -384,6 +399,7 @@ export async function handleOrdersChannel(
         orderBy: { openedAt: "desc" },
         include: {
           table: { select: { id: true, label: true } },
+          waiter: { select: { id: true, name: true } },
           openedBy: { select: { id: true, displayName: true } },
           lines: { select: { productName: true, qty: true }, orderBy: { createdAt: "asc" } },
         },
@@ -416,6 +432,7 @@ export async function handleOrdersChannel(
         orderBy: { openedAt: "desc" },
         include: {
           table: { select: { id: true, label: true } },
+          waiter: { select: { id: true, name: true } },
           openedBy: { select: { id: true, displayName: true } },
           lines: { select: { productName: true, qty: true }, orderBy: { createdAt: "asc" } },
         },
@@ -610,6 +627,37 @@ export async function handleOrdersChannel(
       return { ok: true as const, order: updated };
     }
 
+    case "orders.setWaiter": {
+      const parsed = setWaiterSchema.safeParse(payload);
+      if (!parsed.success) return { ok: false as const, error: "Invalid input" };
+      const { orderId, waiterId, actorUserId } = parsed.data;
+
+      const user = await prisma.user.findUnique({ where: { id: actorUserId } });
+      if (!user?.active) return { ok: false as const, error: "Invalid user" };
+      const order = await prisma.order.findUnique({ where: { id: orderId } });
+      if (!order || order.status !== OrderStatus.OPEN) {
+        return { ok: false as const, error: "Order not found or not open" };
+      }
+      if (order.type !== OrderType.TABLE) {
+        return { ok: false as const, error: "Take-away orders cannot have a waiter" };
+      }
+      const waiter = await prisma.waiter.findFirst({ where: { id: waiterId, active: true } });
+      if (!waiter) return { ok: false as const, error: "Waiter not found" };
+
+      const updated = await prisma.order.update({
+        where: { id: orderId },
+        data: { waiterId },
+        include: orderInclude,
+      });
+      await audit(prisma, {
+        userId: actorUserId,
+        action: "orders.set_waiter",
+        entity: "Order",
+        payload: { orderId, fromWaiterId: order.waiterId, waiterId },
+      });
+      return { ok: true as const, order: updated };
+    }
+
     case "orders.setServiceFeeWaived": {
       const parsed = setServiceFeeWaivedSchema.safeParse(payload);
       if (!parsed.success) return { ok: false as const, error: "Invalid input" };
@@ -787,6 +835,10 @@ export async function handleOrdersChannel(
       }
 
       await recalcOrderTotals(prisma, orderId);
+      const [totals, settings] = await Promise.all([
+        prisma.order.findUniqueOrThrow({ where: { id: orderId } }),
+        loadFeeSettings(prisma),
+      ]);
       const closed = await prisma.order.update({
         where: { id: orderId },
         data: {
@@ -794,6 +846,7 @@ export async function handleOrdersChannel(
           closedAt: new Date(),
           closedByUserId: user.id,
           closedByName: user.displayName,
+          ...bonusFor(totals, settings),
         },
         include: orderInclude,
       });

@@ -91,12 +91,24 @@ model CafeTable {
   orders    Order[]
 }
 
+/// Has no login. Table orders name the waiter who served them.
+model Waiter {
+  id        String   @id @default(cuid())
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  orders    Order[]
+}
+
 model Order {
   id               String      @id @default(cuid())
   type               OrderType
   status             OrderStatus @default(OPEN)
   tableId            String?
   table              CafeTable?  @relation(fields: [tableId], references: [id])
+  /** Table orders only; null when no waiter was set up yet. */
+  waiterId           String?
+  waiter             Waiter?     @relation(fields: [waiterId], references: [id])
   openedByUserId     String
   openedBy           User        @relation("OpenedBy", fields: [openedByUserId], references: [id])
   openedAt           DateTime    @default(now())
@@ -113,6 +125,9 @@ model Order {
   discountValue      Float       @default(0)
   discountTmt        Float       @default(0)
   totalTmt           Float       @default(0)
+  /** Set on closing, so a later change of the percentage leaves earned bonuses alone. Whose it is: src/lib/pos/bonus.ts. */
+  bonusPercent       Float       @default(0)
+  bonusTmt           Float       @default(0)
   /** Set when the customer gave the order up. The name is a copy, so it outlives the user. */
   cancelledAt        DateTime?
   cancelReason       String?

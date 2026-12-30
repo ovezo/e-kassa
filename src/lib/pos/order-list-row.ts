@@ -17,6 +17,8 @@ export type OrderPeopleFields = {
   status: OrderStatus;
   openedAt: string;
   openedBy?: { id: string; displayName: string };
+  /** Table orders only. */
+  waiter?: { id: string; name: string } | null;
   closedAt?: string | null;
   /** Null on open orders, and on old ones whose log entry is missing. */
   closedByName?: string | null;
@@ -44,6 +46,7 @@ export type PosOrderDetail = {
   status: OrderStatus;
   openedAt: string;
   openedBy: { id: string; displayName: string };
+  waiter: { id: string; name: string } | null;
   closedAt: string | null;
   closedByName: string | null;
   table: { id: string; label: string } | null;

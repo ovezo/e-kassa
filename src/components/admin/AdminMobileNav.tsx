@@ -36,6 +36,7 @@ const TABS: NavItem[] = [
 const MORE_LINKS = [
   { href: "/admin/receipts", labelKey: "admin.nav.receipts" },
   { href: "/admin/cashiers", labelKey: "admin.nav.cashiers" },
+  { href: "/admin/bonuses", labelKey: "admin.nav.bonuses" },
   { href: "/admin/users", labelKey: "admin.nav.users" },
   { href: "/admin/settings", labelKey: "admin.nav.settings" },
 ];

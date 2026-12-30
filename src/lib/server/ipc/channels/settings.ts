@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { z } from "zod";
+import { BONUS_PERCENT_DEFAULT, BONUS_PERCENT_SETTINGS, isValidBonusPercent } from "../../../pos/bonus";
 import {
   REASON_KINDS,
   REASON_PRESET_MAX_LENGTH,
@@ -31,6 +32,8 @@ import {
 const DEFAULTS: Record<string, string> = {
   service_fee_percent: "10",
   delivery_fee_tmt: "3",
+  [BONUS_PERCENT_SETTINGS.waiter]: BONUS_PERCENT_DEFAULT,
+  [BONUS_PERCENT_SETTINGS.cashier]: BONUS_PERCENT_DEFAULT,
   venue_name: DEFAULT_VENUE_NAME,
   venue_address: "",
   receipt_footer: "NOŞ BOLSUN !",
@@ -81,6 +84,12 @@ export async function handleSettingsChannel(
         if (!Number.isFinite(n) || n < 10 || n > 100) {
           return { ok: false as const, error: "Width must be between 10 and 100" };
         }
+      }
+      if (
+        Object.values(BONUS_PERCENT_SETTINGS).includes(parsed.data.key) &&
+        !isValidBonusPercent(parsed.data.value)
+      ) {
+        return { ok: false as const, error: "Bonus must be between 0 and 100 percent" };
       }
       if (parsed.data.key === RECEIPT_TEMPLATE_SETTING && !isReceiptTemplate(parsed.data.value)) {
         return { ok: false as const, error: "Unknown receipt template" };

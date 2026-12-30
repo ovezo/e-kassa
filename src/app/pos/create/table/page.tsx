@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
+import { WaiterPicker } from "@/components/pos/WaiterPicker";
+import { fetchActiveWaiters, type WaiterRow } from "@/lib/pos/waiter";
 import { useCallback, useEffect, useState } from "react";
 import { OrderType } from "@prisma/client";
 import { unikassaInvoke } from "@/lib/electron-api";
@@ -27,11 +29,18 @@ export default function PosCreateTablePage() {
   const t = useTranslations();
   const [tables, setTables] = useState<TableRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [waiters, setWaiters] = useState<WaiterRow[]>([]);
+  /** Set once a table is chosen and its waiter is asked for. */
+  const [pickedTable, setPickedTable] = useState<TableRow | null>(null);
   const [busyTableId, setBusyTableId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const list = await unikassaInvoke<TableRow[]>("tables.list");
+      const [list, activeWaiters] = await Promise.all([
+        unikassaInvoke<TableRow[]>("tables.list"),
+        fetchActiveWaiters(),
+      ]);
+      setWaiters(activeWaiters);
       setTables(list.filter((row) => row.active));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load tables");
@@ -42,7 +51,13 @@ export default function PosCreateTablePage() {
     void load();
   }, [load]);
 
-  async function goToOrder(tableId: string) {
+  function pickTable(table: TableRow) {
+    // Without any waiter set up there is nobody to ask for.
+    if (waiters.length > 0) setPickedTable(table);
+    else void goToOrder(table.id, null);
+  }
+
+  async function goToOrder(tableId: string, waiterId: string | null) {
     const session = readSession();
     if (!session) {
       router.replace("/login");
@@ -55,12 +70,32 @@ export default function PosCreateTablePage() {
         type: OrderType.TABLE,
         tableId,
       });
+      if (waiterId) params.set("waiterId", waiterId);
       router.push(`/pos/order?${params.toString()}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed");
     } finally {
       setBusyTableId(null);
     }
+  }
+
+  if (pickedTable) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={`${pickedTable.label} · ${t("pos.waiter.title")}`}
+          onBack={() => setPickedTable(null)}
+        />
+        {error ? (
+          <p className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-800">{error}</p>
+        ) : null}
+        <WaiterPicker
+          waiters={waiters}
+          disabled={busyTableId !== null}
+          onPick={(waiterId) => void goToOrder(pickedTable.id, waiterId)}
+        />
+      </div>
+    );
   }
 
   return (
@@ -79,7 +114,7 @@ export default function PosCreateTablePage() {
               className={hasOpenOrder ? occupiedCardClass : cardClass}
               disabled={hasOpenOrder || busyTableId !== null}
               aria-disabled={hasOpenOrder}
-              onClick={() => void goToOrder(tbl.id)}
+              onClick={() => pickTable(tbl)}
             >
               <span
                 className={`text-xl font-semibold ${hasOpenOrder ? "text-stone-700" : "text-stone-900"}`}

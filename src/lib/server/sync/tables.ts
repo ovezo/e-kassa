@@ -33,6 +33,11 @@ export const SYNC_TABLES: SyncTable[] = [
     key: "id",
     keepWhileUsedBy: { table: "Order", column: "tableId" },
   },
+  {
+    name: "Waiter",
+    key: "id",
+    keepWhileUsedBy: { table: "Order", column: "waiterId" },
+  },
   { name: "StockItem", key: "id", unique: "name", derived: ["quantityOnHand"] },
   { name: "Setting", key: "key" },
   {
@@ -57,6 +62,7 @@ export const SYNC_TABLES: SyncTable[] = [
     parents: [
       { column: "openedByUserId", table: "User", required: true },
       { column: "tableId", table: "CafeTable", required: false },
+      { column: "waiterId", table: "Waiter", required: false },
     ],
   },
   {
